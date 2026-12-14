@@ -651,6 +651,27 @@ class CloudTest(unittest.TestCase):
         proc.join(15)
         self.assertEqual(proc.exitcode, 0)
 
+    def test_feishu_legacy_table_auto_heals_missing_persona_columns(self):
+        self.customer()
+        crm_db.set_settings(self.conn, {'cloud_include_persona': '1'})
+        created_fields = []
+        attempted_once = False
+
+        def hook(method, url, body):
+            nonlocal attempted_once
+            if url.endswith('/fields'):
+                created_fields.append(body['field_name'])
+                return {'code': 0, 'data': {}}
+            if '/records' in url and not attempted_once:
+                attempted_once = True
+                return {'code': 1254045, 'msg': 'FieldNameNotFound'}
+            return None
+
+        self.hook = hook
+        self.synced(cloud.sync_feishu(self.path), 1, 0)
+        self.assertIn('人际与社交圈', created_fields)
+        self.assertIn('朋友圈画像', created_fields)
+
 
 if __name__ == '__main__':
     unittest.main()

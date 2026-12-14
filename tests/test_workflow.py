@@ -267,6 +267,21 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(parsed['comments'][0]['author'], '老车主昵称')
         self.assertEqual(parsed['comments'][0]['reply_to'], '家属备注')
 
+    def test_blank_voice_transcript_remains_recoverable(self):
+        with self.c:
+            vid = self.c.execute("""INSERT INTO messages(
+                wxid,msg_uid,create_time,time_text,direction,msg_type,content,voice_wav_path,voice_transcribed,created_at)
+                VALUES('a','v_blank',10,?,'peer','voice','','synthetic.wav',0,?)""", (self.today, self.today)).lastrowid
+        self.cli('save-transcripts', payload=[{'id': vid, 'transcript': ''}])
+        pending_ids = [v['id'] for v in self.cli('pending-voices')['voices']]
+        self.assertEqual(pending_ids, [vid])
+        self.cli('save-transcripts', payload=[{'id': vid, 'transcript': '（空白语音或环境音）'}])
+        self.assertEqual(self.cli('pending-voices')['voices'], [])
+        self.cli('apply-archive', payload={'profiles': [self.take()]})
+        run = self.cli('run-start')
+        out = self.cli('run-finish', '--run-id', run['run_id'], '--status', 'success')
+        self.assertEqual(out['snapshot']['status'], 'success')
+
 
 if __name__ == '__main__':
     unittest.main()

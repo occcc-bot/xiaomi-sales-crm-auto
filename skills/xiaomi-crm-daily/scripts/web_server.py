@@ -338,14 +338,14 @@ class CrmRequestHandler(BaseHTTPRequestHandler):
                 raise ApiError("UI file missing", 404)
             self._send_file(UI_HTML_PATH, "text/html; charset=utf-8")
             return None
+        if path == "/api/wechat/health":
+            if self.demo_only:
+                return {"healthy": False, "label": "独立演示模式"}
+            import weflow_bridge
+            return weflow_bridge.check_wechat_health()
         with self._db() as conn:
             if path == "/api/overview":
                 return self._handle_overview(conn)
-            if path == "/api/wechat/health":
-                if self.demo_only:
-                    return {"healthy": False, "label": "独立演示模式"}
-                import weflow_bridge
-                return weflow_bridge.check_wechat_health()
             if path == "/api/triage":
                 return self._handle_triage_list(conn)
             if path.startswith("/api/views/"):

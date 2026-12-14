@@ -18,6 +18,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -61,6 +62,18 @@ def find_weflow_cli_bin() -> str:
         found = shutil.which(c)
         if found:
             return found
+    fallback_bins = (
+        [pathlib.Path(os.environ.get("APPDATA", "")) / "npm" / "weflow-cli.cmd"]
+        if os.name == "nt"
+        else [
+            pathlib.Path.home() / ".npm-global" / "bin" / "weflow-cli",
+            pathlib.Path("/opt/homebrew/bin/weflow-cli"),
+            pathlib.Path("/usr/local/bin/weflow-cli"),
+        ]
+    )
+    for fb in fallback_bins:
+        if fb.is_file():
+            return str(fb)
     raise RuntimeError("未找到 weflow-cli，请先执行: npm install -g weflow-cli")
 
 
@@ -68,6 +81,11 @@ def find_weflow_root() -> pathlib.Path | None:
     env_root = os.environ.get("WEFLOW_CLI_ROOT")
     if env_root and (pathlib.Path(env_root) / "scripts" / "nt_common.py").exists():
         return pathlib.Path(env_root).resolve()
+
+    if os.name == "nt" and os.environ.get("APPDATA"):
+        appdata_pkg = (pathlib.Path(os.environ["APPDATA"]) / "npm" / "node_modules" / "weflow-cli").resolve()
+        if (appdata_pkg / "scripts" / "nt_common.py").exists():
+            return appdata_pkg
 
     try:
         npm_bin = shutil.which("npm.cmd" if os.name == "nt" else "npm")
@@ -593,7 +611,8 @@ def _sync_worker(
             fetch_from_ts = max(default_since_ts, last_saved_ts - 60) if last_saved_ts > 0 else default_since_ts
             from_iso = dt.datetime.fromtimestamp(fetch_from_ts).strftime("%Y-%m-%dT%H:%M:%S")
 
-            talker_export_dir = exports_root / wxid
+            safe_dir_name = re.sub(r"[^A-Za-z0-9._@-]", "_", wxid) or "unknown_contact"
+            talker_export_dir = exports_root / safe_dir_name
             talker_export_dir.mkdir(parents=True, exist_ok=True)
             msg_json_file = talker_export_dir / f"{wxid}_messages.json"
             if msg_json_file.exists():
@@ -631,6 +650,10 @@ def _sync_worker(
                 continue
             finally:
                 msg_json_file.unlink(missing_ok=True)
+                try:
+                    talker_export_dir.rmdir()
+                except OSError:
+                    pass
 
             msg_list = exported_raw.get("messages", exported_raw) if isinstance(exported_raw, dict) else exported_raw
             if not isinstance(msg_list, list) or not msg_list:
@@ -663,10 +686,10 @@ def _sync_worker(
                     if mtype == "voice":
                         blob = voice_blobs.get(lid)
                         if blob:
-                            wav_target = (voices_root / wxid / f"{ctime}_{lid}.wav").resolve()
+                            wav_target = (voices_root / safe_dir_name / f"{ctime}_{lid}.wav").resolve()
                             if wav_target.is_file() or decode_silk_bytes_to_wav(blob, wav_target):
                                 wav_abs = str(wav_target)
-                                v_transcribed = 1 if ("[语音·" in body or "[语音转写]" in body) else 0
+                                v_transcribed = 1 if ("[语音·本机转写" in body or "[语音转写]" in body) else 0
 
                     cur_ins = conn.execute(
                         """

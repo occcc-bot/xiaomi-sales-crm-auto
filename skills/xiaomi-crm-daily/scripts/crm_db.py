@@ -1269,10 +1269,10 @@ def cmd_status(args: argparse.Namespace) -> None:
             "messages_total": conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0],
             "messages_unarchived": conn.execute("SELECT COUNT(*) FROM messages JOIN customers USING(wxid) WHERE archived=0 AND role NOT IN ('colleague','ignored')").fetchone()[0],
             "voices_pending_transcript": conn.execute(
-                "SELECT COUNT(*) FROM messages WHERE voice_transcribed = 0 AND voice_wav_path != ''"
+                "SELECT COUNT(*) FROM messages JOIN customers USING(wxid) WHERE (voice_transcribed = 0 OR content LIKE '%无法识别或空白%') AND voice_wav_path != '' AND role NOT IN ('colleague','ignored')"
             ).fetchone()[0],
             "moments_total": conn.execute("SELECT COUNT(*) FROM moments").fetchone()[0],
-            "moments_unarchived": conn.execute("SELECT COUNT(*) FROM moments WHERE archived = 0").fetchone()[0],
+            "moments_unarchived": conn.execute("SELECT COUNT(*) FROM moments JOIN customers USING(wxid) WHERE archived = 0 AND role NOT IN ('colleague','ignored')").fetchone()[0],
             "open_followup_tasks": conn.execute("SELECT COUNT(*) FROM followup_tasks JOIN customers USING(wxid) WHERE status='待处理' AND role='customer'").fetchone()[0],
         }
         stats['workflow'] = workflow_summary(conn)
@@ -1287,7 +1287,8 @@ def cmd_pending_voices(args: argparse.Namespace) -> None:
             SELECT m.id, m.wxid, c.wx_remark, c.wx_nickname, m.time_text, m.direction, m.voice_wav_path
               FROM messages m
               LEFT JOIN customers c ON c.wxid = m.wxid
-             WHERE m.voice_transcribed = 0 AND m.voice_wav_path != '' AND m.msg_type='voice'
+             WHERE (m.voice_transcribed = 0 OR m.content LIKE '%无法识别或空白%')
+               AND m.voice_wav_path != '' AND m.msg_type='voice'
                AND c.role NOT IN ('ignored','colleague') AND c.is_demo=0 AND m.is_demo=0
              ORDER BY m.create_time ASC
              LIMIT ?
@@ -1309,10 +1310,11 @@ def cmd_save_transcripts(args: argparse.Namespace) -> None:
                 msg_id = int(item["id"])
                 text = str(item.get("transcript") or "").strip()
                 formatted = f"[语音转写] {text}" if text else "[语音消息·无法识别或空白]"
+                v_done = 1 if text else 0
                 cur = conn.execute(
-                    """UPDATE messages SET content = ?, voice_transcribed = 1, archived=0
-                       WHERE id = ? AND msg_type='voice' AND (voice_transcribed=0 OR content != ?)""",
-                    (formatted, msg_id, formatted),
+                    """UPDATE messages SET content = ?, voice_transcribed = ?, archived=0
+                       WHERE id = ? AND msg_type='voice' AND (voice_transcribed != ? OR content != ?)""",
+                    (formatted, v_done, msg_id, v_done, formatted),
                 )
                 if cur.rowcount:
                     conn.execute('DELETE FROM archive_batches WHERE wxid=(SELECT wxid FROM messages WHERE id=?)', (msg_id,))

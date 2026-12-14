@@ -18,7 +18,7 @@ description: 小米汽车销售的本地每日工作流。处理获准的业务�
 
 ## 2. 转写
 
-反复读取 `<DB> pending-voices --limit 10`。仅使用用户许可的音频转写能力。将 `[{"id":123,"transcript":"…"}]` 用 `<DB> save-transcripts --file "<临时JSON>"` 写回。没有转写能力时不要虚构或写空白，保留待办，标记 `partial`。本轮无法继续推进时退出循环。
+反复读取 `<DB> pending-voices --limit 10`。仅使用用户许可的音频转写能力。将 `[{"id":123,"transcript":"…"}]` 用 `<DB> save-transcripts --file "<临时JSON>"` 写回。若音频实测确为空白误触或纯环境噪音，写明 `"（空白语音或环境音）"`；若没有转写能力则不要虚构或传空串，保留待办，标记 `partial`。本轮无法继续推进时退出循环。
 
 ## 3. 归档
 

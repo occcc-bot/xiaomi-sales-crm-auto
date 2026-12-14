@@ -1098,8 +1098,10 @@ def _sync_feishu(conn, force_all):
 
     headers = _feishu_headers(_feishu_tenant_token(app_id, app_secret))
     errors = []
+    healed_persona_cols = False
 
     def send(task, data, row, check):
+        nonlocal healed_persona_cols
         if task:
             fields = {
                 "客户": data["customer_name"] or data["wxid"], "优先级": data["priority"],
@@ -1116,6 +1118,16 @@ def _sync_feishu(conn, force_all):
             url += f"/{rec_id}"
         check()
         res = _http_json("PUT" if rec_id else "POST", url, headers, {"fields": fields})
+        if not task and res.get("code") == 1254045 and "profile_notes" in data and not healed_persona_cols:
+            healed_persona_cols = True
+            fields_url = f"https://open.feishu.cn/open-apis/bitable/v1/apps/{app_token}/tables/{tid}/fields"
+            for col_name, col_type in (
+                ("画像纪要", 1), ("画像标签", 4), ("人际与社交圈", 1), ("兴趣与喜好", 1),
+                ("朋友圈画像", 1), ("沟通习惯与偏好", 1), ("朋友圈线索", 1),
+            ):
+                _http_json("POST", fields_url, headers, {"field_name": col_name, "type": col_type})
+            check()
+            res = _http_json("PUT" if rec_id else "POST", url, headers, {"fields": fields})
         if res.get("code") != 0:
             raise RuntimeError(f"飞书写入失败: {res.get('msg')} (code={res.get('code')})")
         return _required_id(res["data"]["record"].get("record_id"), rec_id)

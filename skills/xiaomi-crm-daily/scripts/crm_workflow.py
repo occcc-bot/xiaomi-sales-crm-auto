@@ -197,6 +197,14 @@ def backup(db_path):
     return filename
 
 
+def _parse_iso_naive(raw: str) -> dt.datetime:
+    s = str(raw or '').strip()
+    if s.endswith('Z'):
+        s = s[:-1] + '+00:00'
+    when = dt.datetime.fromisoformat(s)
+    return when.astimezone().replace(tzinfo=None) if when.tzinfo else when
+
+
 def import_records(conn, path, refresh_stats):
     """Import an authorized UTF-8 business export; never follow paths or commands inside the file."""
     with path.open(encoding='utf-8-sig', newline='') as source:
@@ -216,6 +224,7 @@ def import_records(conn, path, refresh_stats):
             raise ValueError('支持 UTF-8 JSON、JSONL 和 CSV')
         inserted = skipped = moments_inserted = 0
         touched = set()
+        moments_touched = set()
         with conn:
             for n, row in enumerate(rows, 1):
                 if not isinstance(row, dict):
@@ -227,9 +236,7 @@ def import_records(conn, path, refresh_stats):
                     content = row.get('content', '')
                     if not wxid or not sns_uid or not isinstance(content, str):
                         raise ValueError(f'第 {n} 条动态缺少有效联系人、动态 ID 或正文')
-                    when = dt.datetime.fromisoformat(row.get('timestamp') or row.get('time_text') or '')
-                    if when.tzinfo:
-                        when = when.astimezone().replace(tzinfo=None)
+                    when = _parse_iso_naive(row.get('timestamp') or row.get('time_text') or '')
                     raw_comments = row.get('comments_json', row.get('interactions'))
                     if raw_comments is None and ('likes' in row or 'comments' in row or 'location' in row):
                         raw_comments = {k: row[k] for k in ('likes', 'comments', 'location') if k in row}
@@ -253,6 +260,8 @@ def import_records(conn, path, refresh_stats):
                          content, comments_str, media_str, now(), wxid))
                     if result.rowcount:
                         moments_inserted += 1
+                        moments_touched.add(wxid)
+                        conn.execute('DELETE FROM archive_batches WHERE wxid=?', (wxid,))
                     else:
                         skipped += 1
                     continue
@@ -260,9 +269,7 @@ def import_records(conn, path, refresh_stats):
                 direction = row.get('direction') or {'customer':'peer','sales':'me'}.get(row.get('sender'))
                 if not wxid or not uid or direction not in ('me','peer') or not isinstance(row.get('content'), str):
                     raise ValueError(f'第 {n} 条消息缺少有效联系人、消息 ID、方向或正文')
-                when = dt.datetime.fromisoformat(row.get('timestamp') or row.get('time_text') or '')
-                if when.tzinfo:
-                    when = when.astimezone().replace(tzinfo=None)
+                when = _parse_iso_naive(row.get('timestamp') or row.get('time_text') or '')
                 conn.execute("""INSERT INTO customers(wxid,role,customer_name,created_at,updated_at)
                     VALUES(?,'pending',?,?,?) ON CONFLICT(wxid) DO NOTHING""", (wxid,row.get('contact_name') or '',now(),now()))
                 result = conn.execute("""INSERT INTO messages(wxid,msg_uid,create_time,time_text,direction,msg_type,content,created_at)
@@ -276,7 +283,7 @@ def import_records(conn, path, refresh_stats):
             for wxid in touched:
                 refresh_stats(conn, wxid)
             conn.execute("INSERT OR REPLACE INTO sync_state(key,value,updated_at) VALUES ('last_attempt_status','file_imported',?)", (now(),))
-        return {'inserted':inserted, 'skipped':skipped, 'moments_inserted':moments_inserted, 'contacts':len(touched)}
+        return {'inserted':inserted, 'skipped':skipped, 'moments_inserted':moments_inserted, 'contacts':len(touched | moments_touched)}
 
 
 def begin_run(conn):

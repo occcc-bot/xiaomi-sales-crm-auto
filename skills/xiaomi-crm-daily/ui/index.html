@@ -688,16 +688,22 @@ async function reloadDetail() {
   if(seq!==detailSeq || !$('drawer').open) return;
   detail=d;renderDrawer();
 }
+function lockedSet() {
+  try { return new Set(JSON.parse(detail?.customer?.locked_fields||'[]')); }
+  catch { return new Set(); }
+}
 function field(key,label,options=null,full=false,type='text') {
   const value=String(draft[key]??detail.customer[key]??'');
   const attr=`data-field="${key}"`;
+  const isLocked=lockedSet().has(key);
+  const labelHtml=isLocked?`<span class="spread"><span>${label}</span><small title="人工已锁定，后续 AI 归档不会覆盖">${icon('lock')}</small></span>`:label;
   let input;
   if(options) {
     const list=options.includes(value)?options:[value,...options];
     input=`<select ${attr}>${list.map(o=>`<option value="${esc(o)}" ${value===o?'selected':''}>${esc(o||'未设置')}</option>`).join('')}</select>`;
   } else if(type==='textarea') input=`<textarea rows="3" ${attr}>${esc(value)}</textarea>`;
   else input=`<input ${attr} type="${type}" value="${esc(value)}">`;
-  return `<label class="field ${full?'full':''}">${label}${input}</label>`;
+  return `<label class="field ${full?'full':''}">${labelHtml}${input}</label>`;
 }
 function profileForm() {
   return `<h3 class="section-title">基本信息与购车意向</h3><div class="form-grid">
@@ -721,7 +727,7 @@ function profileForm() {
     ${field('moments_insights','朋友圈动态线索',null,true)}${field('profile_notes','补充纪要',null,true,'textarea')}
   </div>`;
 }
-const personaKeys=['persona_tags','social_relations','hobbies_interests','moments_profile','occupation_family','comm_habits','decision_style','persona_summary'];
+const personaKeys=['persona_tags','social_relations','hobbies_interests','moments_profile','occupation_family','comm_habits','decision_style','persona_summary','moments_insights'];
 function parseInteractions(m) {
   if(m.interactions && typeof m.interactions==='object') return m.interactions;
   try {
@@ -734,7 +740,7 @@ function personaForm(c,stats={}) {
   const cur=k=>String(draft[k]??c[k]??'').trim();
   const hasAny=personaKeys.some(k=>cur(k));
   const editingPersona=personaKeys.some(k=>k in draft)||!hasAny;
-  const topPeers=(stats.top_moments_interactors||[]).map(p=>`${p.name}×${p.interactions}`).join('、');
+  const topPeersHtml=(stats.top_moments_interactors||[]).map(p=>`<span style="white-space:nowrap">${esc(p.name)}\u2060×\u2060${esc(p.interactions)}</span>`).join('、');
   const locs=(stats.frequent_locations||[]).join('、');
   const cards=[
     ['social_relations','users','人际关系与社交圈','待从长期聊天与朋友圈评论识别家人决策链、老车主转介绍熟人圈',true],
@@ -749,7 +755,7 @@ function personaForm(c,stats={}) {
       <div class="pstat"><span>${icon('message')}长期沟通沉淀</span><b>累计 ${esc(stats.total_messages??0)} 条对话</b><small>${stats.span_days?`横跨 ${esc(stats.span_days)} 天 · 活跃 ${esc(stats.active_days||1)} 天`:'暂未形成多日记录'}${stats.voice_messages?` · 语音 ${esc(stats.voice_messages)} 条`:''}</small></div>
       <div class="pstat"><span>${icon('clock')}高频回复窗口</span><b>${esc(stats.peak_hours?.[0]||'待累积客户回复时段')}</b><small>${esc(stats.peak_hours?.slice(1).join(' · ')||(stats.first_contact_at?`首次建联 ${stats.first_contact_at}`:'自动按客户历史发信统计'))}</small></div>
       <div class="pstat"><span>${icon('spark')}朋友圈活跃度</span><b>${esc(stats.moments_total??0)} 条本地动态</b><small>累计获赞 ${esc(stats.moments_likes_total??0)} · 评论互动 ${esc(stats.moments_comments_total??0)}</small></div>
-      <div class="pstat"><span>${icon('users')}朋友圈高频互动熟人</span><b>${esc(topPeers||'暂未捕获点赞/评论熟人')}</b><small>${esc(locs?`常打卡：${locs}`:'可辅助判断家人共同决策与老友背书')}</small></div>
+      <div class="pstat"><span>${icon('users')}朋友圈高频互动熟人</span><b>${topPeersHtml||'暂未捕获点赞/评论熟人'}</b><small>${esc(locs?`常打卡：${locs}`:'可辅助判断家人共同决策与老友背书')}</small></div>
     </div>
     <div class="cluster">${personaTags({...c,persona_tags:cur('persona_tags')},'peach')||'<span class="small">暂无画像标签，归档智能体将结合聊天与朋友圈自动提炼，也可在下方手工补充。</span>'}</div>
     ${cur('persona_summary')||cur('moments_insights')?`<div class="persona-callout">
@@ -769,7 +775,7 @@ function personaForm(c,stats={}) {
       ${field('social_relations','人际关系与社交圈（家人决策/老车主熟人）',null,false,'textarea')}${field('hobbies_interests','兴趣喜好与生活方式',null,false,'textarea')}
       ${field('moments_profile','朋友圈画像与生活轨迹',null,false,'textarea')}${field('occupation_family','职业与家庭结构',null,false,'textarea')}
       ${field('comm_habits','活跃时段与沟通习惯',null,false,'textarea')}${field('decision_style','性格与决策风格',null,false,'textarea')}
-      ${field('persona_summary','立体人物侧写与销售沟通建议',null,true,'textarea')}
+      ${field('moments_insights','最新朋友圈破冰线索',null,true)}${field('persona_summary','立体人物侧写与销售沟通建议',null,true,'textarea')}
     </div></div>
   </div>`;
 }
