@@ -168,7 +168,7 @@ class _Export:
         for row in rows:
             if not isinstance(row, dict) or None in row:
                 raise InboxError('消息格式错误')
-            if row.get('record_type') == 'moment' or 'sns_uid' in row or 'moment_id' in row:
+            if row.get('record_type') == 'moment' or bool(str(row.get('sns_uid') or row.get('moment_id') or '').strip()):
                 yield json.dumps(row, ensure_ascii=False) + '\n'
                 continue
             key = (str(row.get('contact_id') or row.get('wxid') or '').strip(),

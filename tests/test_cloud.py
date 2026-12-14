@@ -672,6 +672,16 @@ class CloudTest(unittest.TestCase):
         self.assertIn('人际与社交圈', created_fields)
         self.assertIn('朋友圈画像', created_fields)
 
+    def test_paused_task_completed_in_notion_pulls_back(self):
+        self.customer()
+        self.task('paused_page', status='暂缓', changed=0)
+        self.execute("UPDATE followup_tasks SET notion_dirty=0, feishu_dirty=0")
+        self.pages = [{'results': [{'id': 'paused_page'}], 'has_more': False}]
+        res = cloud.sync_notion(self.path)
+        self.synced(res, 1, 0)
+        self.assertEqual(res['pulled_completed_tasks'], 1)
+        self.assertEqual(self.conn.execute('SELECT status FROM followup_tasks').fetchone()[0], '已完成')
+
 
 if __name__ == '__main__':
     unittest.main()

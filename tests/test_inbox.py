@@ -309,6 +309,14 @@ class InboxTests(unittest.TestCase):
         archived, raw_comments = self.rows("SELECT archived, comments_json FROM moments WHERE sns_uid='sns_01'")[0]
         self.assertEqual(archived, 0)
         self.assertIn('老车主朋友', raw_comments)
+        # Blank sns_uid column in CSV must still import as chat message
+        (self.inbox / 'mixed_cols.csv').write_text(
+            'wxid,msg_uid,sns_uid,direction,time_text,content\n'
+            'c,csv_msg_1,,peer,2026-12-11 10:00:00,带空动态列的普通消息\n',
+            encoding='utf-8',
+        )
+        out3 = self.cli()
+        self.assertEqual((out3['success'], out3['messages_inserted']), (True, 1))
 
 
 if __name__ == '__main__':

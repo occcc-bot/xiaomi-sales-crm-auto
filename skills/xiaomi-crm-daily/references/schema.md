@@ -69,8 +69,8 @@
 2. **已逾期 (`overdue`)**：`跟进任务库` → `status == "待处理"` 且 `followup_date < 今天`
 3. **高意向客户 (`high_intent`)**：`客户资料库` → `role == "customer"` 且 `intent_level in ["S", "A"]` 且未交付/战败
 4. **7 天未联系 (`stale_7d`)**：`客户资料库` → `role == "customer"` 且 `last_contact_at <= 7天前` 且未交付/战败
-5. **等待客户回复 (`awaiting_customer`)**：`客户资料库` → `role == "customer"` 且 `awaiting_reply_status == "等待客户回复"`
-6. **即将试驾 (`upcoming_test_drive`)**：`客户资料库` → `test_drive_status == "已预约试驾"` 或 `scheduled_test_drive_at >= 今天`
+5. **等待客户回复 (`awaiting_customer`)**：`客户资料库` → `role == "customer"` 且 `awaiting_reply_status == "等待客户回复"` 且未交付/战败
+6. **即将试驾 (`upcoming_test_drive`)**：`客户资料库` → `role == "customer"` 且未交付/战败 且（`scheduled_test_drive_at >= 今天` 或 `test_drive_status == "已预约试驾"` 且预约日未过期）
 7. **已完成 (`completed`)**：`跟进任务库` → `status == "已完成"`
 
 ## 四、承诺和运行状态

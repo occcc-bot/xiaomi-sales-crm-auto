@@ -44,6 +44,10 @@ def install_to(name: str) -> None:
     for skill_dir in sorted((REPO_ROOT / "skills").iterdir()):
         if not (skill_dir / "SKILL.md").is_file():
             continue
+        if name == "muse" and skill_dir.name != "muse-cloud-followup":
+            continue
+        if name != "muse" and skill_dir.name == "muse-cloud-followup":
+            continue
         dst_skill = spec["skills"] / skill_dir.name
         shutil.copytree(skill_dir, dst_skill, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
         if skill_dir.name == "xiaomi-crm-daily":
@@ -73,6 +77,8 @@ def prepare_weflow_env() -> None:
             print("🔊 正在为 weflow-cli 虚拟环境安装微信 SILK 语音解码库 silk-python...")
             subprocess.run([str(venv_py), "-m", "pip", "install", "silk-python"], check=True)
         print(f"  ✓ weflow-cli 运行与语音解码环境已就绪 -> {venv_dir}")
+    elif weflow_bin:
+        print("  ⚠ weflow-cli 虚拟环境未能自动创建，请手动执行: weflow-cli setup")
 
 
 def prepare_voice() -> None:

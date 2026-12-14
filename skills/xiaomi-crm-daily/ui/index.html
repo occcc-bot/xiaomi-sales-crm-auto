@@ -194,7 +194,7 @@ input[type=checkbox] {width:16px;height:16px;flex-shrink:0;accent-color:#cb570b;
       <button id="demoFlag" class="tag demo" data-act="demo" hidden title="清除演示数据">演示数据</button>
       <button id="runBtn" class="ghost" data-act="status" title="查看运行状态与演示数据"><i class="dot" id="runDot"></i><span id="runLabel">运行状态</span><i data-icon="down"></i></button>
       <button id="wxSyncBtn" class="btn" data-act="wechatSync" aria-label="同步微信" title="通过 weflow-cli 从本机微信增量采集私聊、语音与朋友圈"><i data-icon="refresh"></i><span class="sync-copy">同步微信</span></button>
-      <button id="refreshBtn" class="btn" data-act="inbox" aria-label="导入收件箱" title="导入 CRM 收件箱中的授权导出文件"><span class="sync-copy">收件箱</span></button>
+      <button id="refreshBtn" class="btn" data-act="inbox" aria-label="导入收件箱" title="导入 CRM 收件箱中的授权导出文件"><i data-icon="inbox"></i><span class="sync-copy">收件箱</span></button>
       <button class="icon-btn" data-act="cloud" title="同步设置 · 飞书与 Notion" aria-label="同步设置"><i data-icon="settings"></i></button>
     </div>
   </div>
@@ -418,6 +418,7 @@ function renderOverview() {
   $('demoFlag').hidden=!(c.demo_rows>0); $('demoFlag').title=`当前含 ${c.demo_rows||0} 条演示数据，点击清除`;
   $('syncMeta').textContent=overview.demo_only?'独立演示 · 不连接真实服务':last && last!=='尚未同步' ? `上次导入 ${last}` : '暂未导入';
   if(overview.demo_only) {
+    $('wxSyncBtn').hidden=true;
     $('refreshBtn').hidden=true;
     $('demoFlag').textContent='独立演示';
     $('demoFlag').title='数据仅在本次演示中保存';
@@ -580,7 +581,11 @@ function taskDialog(customer=null,task=null) {
       <label class="field">跟进依据（选填）<input name="trigger_reason" placeholder="例如：客户希望周六前收到方案"></label>`}
     </form><div class="dfoot"><button class="btn" data-close>取消</button><button class="btn primary" type="submit" form="taskForm" id="taskSubmit">${task?'保存改期':'创建任务'}</button></div>`;
   taskWho(); show('taskModal');
-  $('taskDate').onchange=()=>{if(task && $('taskDate').value!==date) $('taskTime').value='';};
+  $('taskDate').onchange=()=>{
+    if(!task || $('taskDate').value===date) return;
+    const curTime=$('taskTime').value.trim();
+    if(curTime===date || /^(今天|今日|明天|明日|后天|昨天|昨日)/.test(curTime)) $('taskTime').value='';
+  };
   ($('lookup')||$('taskForm').elements.suggested_action||$('taskDate')).focus();
   $('taskForm').onsubmit=event=>{event.preventDefault(); perform($('taskSubmit'),saveTask);};
 }

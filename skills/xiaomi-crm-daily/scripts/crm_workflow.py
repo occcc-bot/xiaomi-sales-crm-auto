@@ -168,7 +168,7 @@ def workflow_summary(conn):
     base = " FROM messages m JOIN customers c USING(wxid) WHERE c.role NOT IN ('ignored','colleague') AND c.is_demo=0 AND m.is_demo=0 AND "
     result['pending_archive'] = conn.execute('SELECT COUNT(*)'+base+'m.archived=0').fetchone()[0] + conn.execute(
         'SELECT COUNT(*)'+base.replace('messages m', 'moments m')+'m.archived=0').fetchone()[0]
-    result['pending_voices'] = conn.execute('SELECT COUNT(*)'+base+"m.msg_type='voice' AND (m.voice_transcribed=0 OR m.content LIKE '%无法识别或空白%')").fetchone()[0]
+    result['pending_voices'] = conn.execute('SELECT COUNT(*)'+base+"m.msg_type='voice' AND m.voice_transcribed=0").fetchone()[0]
     enabled = [channel for channel in ('feishu','notion') if conn.execute(
         "SELECT 1 FROM app_settings WHERE key=? AND value='1'", (channel+'_auto_push',)).fetchone()]
     result['cloud_pending'] = 0
@@ -230,7 +230,7 @@ def import_records(conn, path, refresh_stats):
                 if not isinstance(row, dict):
                     raise ValueError(f'第 {n} 条记录格式错误')
                 wxid = str(row.get('contact_id') or row.get('wxid') or '').strip()
-                is_moment = row.get('record_type') == 'moment' or 'sns_uid' in row or 'moment_id' in row
+                is_moment = row.get('record_type') == 'moment' or bool(str(row.get('sns_uid') or row.get('moment_id') or '').strip())
                 if is_moment:
                     sns_uid = str(row.get('sns_uid') or row.get('moment_id') or '').strip()
                     content = row.get('content', '')

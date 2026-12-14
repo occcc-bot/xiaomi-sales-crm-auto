@@ -336,26 +336,58 @@ def read_json_input(file_path: str | None) -> Any:
     return json.loads(raw)
 
 
-def refresh_contact_stats(conn: sqlite3.Connection, wxid: str) -> None:
+def refresh_contact_stats(conn: sqlite3.Connection, wxid: str, *, new_messages: bool = True) -> None:
     row = conn.execute(
         "SELECT create_time, time_text, direction FROM messages WHERE wxid = ? ORDER BY create_time DESC, id DESC LIMIT 1",
         (wxid,),
     ).fetchone()
     if not row:
         return
+    cust = conn.execute(
+        "SELECT last_contact_ts, awaiting_reply_status, locked_fields FROM customers WHERE wxid = ?",
+        (wxid,),
+    ).fetchone()
+    if not cust:
+        return
+    old_ts = int(cust["last_contact_ts"] or 0)
+    old_status = str(cust["awaiting_reply_status"] or "")
+    locked = set(json.loads(cust["locked_fields"] or "[]"))
     last_ts = int(row["create_time"])
     last_at = str(row["time_text"])[:16]
     awaiting = "我方待回" if row["direction"] == "peer" else "等待客户回复"
+
+    new_ts = last_ts if last_ts >= old_ts else old_ts
+    new_at_sql = "?" if last_ts >= old_ts else "last_contact_at"
+    status_locked = "awaiting_reply_status" in locked
+    if new_messages and last_ts > old_ts:
+        new_status = awaiting
+        if status_locked:
+            locked.discard("awaiting_reply_status")
+            conn.execute(
+                "UPDATE customers SET locked_fields = ? WHERE wxid = ?",
+                (json.dumps(sorted(locked), ensure_ascii=False), wxid),
+            )
+    elif new_messages and last_ts == old_ts and not status_locked:
+        new_status = awaiting
+    elif not old_status and not status_locked:
+        new_status = awaiting
+    else:
+        new_status = old_status
+
+    params: list[Any] = [new_ts]
+    if last_ts >= old_ts:
+        params.append(last_at)
+    params.extend([new_status, now_iso(), wxid])
     conn.execute(
-        """
+        f"""
         UPDATE customers
-           SET last_contact_ts = CASE WHEN ? >= last_contact_ts THEN ? ELSE last_contact_ts END,
-               last_contact_at = CASE WHEN ? >= last_contact_ts THEN ? ELSE last_contact_at END,
-               awaiting_reply_status = CASE WHEN awaiting_reply_status = '已收尾' AND last_contact_ts >= ? THEN awaiting_reply_status ELSE ? END,
+           SET last_contact_ts = ?,
+               last_contact_at = {new_at_sql},
+               awaiting_reply_status = ?,
                updated_at = ?
          WHERE wxid = ?
         """,
-        (last_ts, last_ts, last_ts, last_at, last_ts, awaiting, now_iso(), wxid),
+        params,
     )
 
 
@@ -473,23 +505,27 @@ def compute_customer_long_term_stats(conn: sqlite3.Connection, wxid: str) -> dic
             sales_messages += 1
 
     span_days = 0
-    if len(valid_ts) >= 2:
-        span_days = max(1, int((max(valid_ts) - min(valid_ts)) // 86400) + 1)
-    elif active_dates:
+    if active_dates:
         try:
             d_min = dt.date.fromisoformat(min(active_dates))
             d_max = dt.date.fromisoformat(max(active_dates))
             span_days = (d_max - d_min).days + 1
         except ValueError:
             span_days = len(active_dates)
+    elif len(valid_ts) >= 2:
+        span_days = max(1, int((max(valid_ts) - min(valid_ts)) // 86400) + 1)
 
     sorted_buckets = sorted(hour_buckets.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
     peak_hours = [f"{b:02d}:00–{b + 2:02d}:00 ({cnt}条)" for b, cnt in sorted_buckets]
 
     sns_rows = conn.execute(
-        "SELECT time_text, content, comments_json FROM moments WHERE wxid = ? ORDER BY create_time DESC, id DESC",
+        "SELECT author_nickname, time_text, content, comments_json FROM moments WHERE wxid = ? ORDER BY create_time DESC, id DESC",
         (wxid,),
     ).fetchall()
+    for s in sns_rows:
+        nick = str(s["author_nickname"] or "").strip()
+        if nick:
+            self_names.add(nick)
     moments_total = len(sns_rows)
     latest_moment_at = str(sns_rows[0]["time_text"] or "")[:16] if sns_rows else ""
     moments_likes_total = 0
@@ -591,8 +627,12 @@ def query_view(conn: sqlite3.Connection, view: str, search: str = "") -> list[di
     elif view == "awaiting_customer":
         where_c.append("awaiting_reply_status = '等待客户回复' AND sales_stage NOT IN ('已交付', '暂缓或战败')")
     elif view == "upcoming_test_drive":
-        where_c.append("(test_drive_status = '已预约试驾' OR (scheduled_test_drive_at != '' AND scheduled_test_drive_at >= ?))")
-        params_c.append(today)
+        where_c.append(
+            "sales_stage NOT IN ('已交付', '暂缓或战败') AND "
+            "((test_drive_status = '已预约试驾' AND (scheduled_test_drive_at = '' OR scheduled_test_drive_at >= ?)) "
+            "OR (scheduled_test_drive_at != '' AND scheduled_test_drive_at >= ?))"
+        )
+        params_c.extend([today, today])
     elif view in ("pending", "unclassified"):
         where_c = ["role IN ('pending', 'unknown')"]
     elif view in ("excluded", "colleagues"):
@@ -607,7 +647,7 @@ def query_view(conn: sqlite3.Connection, view: str, search: str = "") -> list[di
         params_c.extend([kw] * 7)
 
     order_by = (
-        "scheduled_test_drive_at ASC"
+        "scheduled_test_drive_at = '', scheduled_test_drive_at ASC"
         if view == "upcoming_test_drive"
         else "last_contact_ts ASC"
         if view == "stale_7d"
@@ -643,8 +683,12 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
     yesterday_dt = now - dt.timedelta(days=1)
     yesterday = yesterday_dt.strftime("%Y-%m-%d")
     tomorrow = (now + dt.timedelta(days=1)).strftime("%Y-%m-%d")
-    next_sat = (now + dt.timedelta(days=2)).strftime("%Y-%m-%d")
-    next_mon = (now + dt.timedelta(days=4)).strftime("%Y-%m-%d")
+    days_to_sat = (5 - now.weekday()) % 7 or 7
+    days_to_mon = (7 - now.weekday()) % 7 or 7
+    days_since_sun = (now.weekday() + 1) % 7 or 7
+    next_sat = (now + dt.timedelta(days=days_to_sat)).strftime("%Y-%m-%d")
+    next_mon = (now + dt.timedelta(days=days_to_mon)).strftime("%Y-%m-%d")
+    last_sun_dt = now - dt.timedelta(days=days_since_sun)
     eight_days_ago_dt = now - dt.timedelta(days=8)
     ts_now = now_iso()
 
@@ -678,7 +722,7 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
             "next_followup_label": "今天上午",
             "ai_suggestion": "邀请夫妻周末共同二次试驾",
             "ai_confidence": "高",
-            "moments_insights": "今早晒一家三口湖边露营，吐槽老宝马3系后备箱装不下露营推车",
+            "moments_insights": "上周末晒一家三口湖边露营，吐槽老宝马3系后备箱装不下露营推车",
             "profile_notes": "本人对 SU7 Max 动力与底盘非常认可，卡点在爱人未上车体验且担心碰撞安全。",
             "persona_tags": "已婚有娃、户外露营控、操控玩家、老车主熟人圈",
             "occupation_family": "互联网研发主管，已婚育有一子（6岁），周末高频全家出游",
@@ -697,26 +741,26 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
             "wx_nickname": "示例客户 02",
             "intent_model": "YU7 Max",
             "intent_color": "霞光紫",
-            "budget_range": "28–33 万",
+            "budget_range": "32–35 万",
             "purchase_timeline": "一周内",
             "purchase_purpose": "接送孩子与市区上下班",
             "current_car": "奥迪 Q3",
             "is_trade_in": "否",
             "needs_loan": "是",
             "competitors": "Model Y、蔚来 ES6",
-            "core_focus": "金融免息方案、防晒隔热、自动泊车",
-            "main_concerns": "在算首付5成与3年低息月供差额",
+            "core_focus": "金融低息方案、防晒隔热、自动泊车",
+            "main_concerns": "在算首付 15 万分 3 年期与 5 年期的月供及总利息差额",
             "decision_makers": "本人拍板",
             "test_drive_status": "已试驾",
             "scheduled_test_drive_at": "",
             "sales_stage": "议价促单",
             "intent_level": "S",
-            "last_contact_at": yesterday_dt.strftime("%Y-%m-%d 20:15"),
-            "last_contact_ts": int(yesterday_dt.replace(hour=20, minute=15).timestamp()),
+            "last_contact_at": yesterday_dt.strftime("%Y-%m-%d 20:21"),
+            "last_contact_ts": int(yesterday_dt.replace(hour=20, minute=21).timestamp()),
             "awaiting_reply_status": "我方待回",
             "next_followup_at": today,
-            "next_followup_label": "今天上午",
-            "ai_suggestion": "发送首付15万3年期金融明细表促锁单",
+            "next_followup_label": "10:30",
+            "ai_suggestion": "发送首付15万3年/5年期金融明细表促锁单",
             "ai_confidence": "高",
             "moments_insights": "晒出展厅霞光紫 YU7 实拍图配文『越看越心动』，闺蜜苏苏留言催提车兜风",
             "profile_notes": "试驾完自动泊车当场表示满意，昨晚主动问 15 万首付月供明细，准锁单客户。",
@@ -751,11 +795,11 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
             "scheduled_test_drive_at": "",
             "sales_stage": "议价促单",
             "intent_level": "A",
-            "last_contact_at": yesterday_dt.strftime("%Y-%m-%d 14:10"),
-            "last_contact_ts": int(yesterday_dt.replace(hour=14, minute=10).timestamp()),
+            "last_contact_at": yesterday_dt.strftime("%Y-%m-%d 14:15"),
+            "last_contact_ts": int(yesterday_dt.replace(hour=14, minute=15).timestamp()),
             "awaiting_reply_status": "等待客户回复",
             "next_followup_at": today,
-            "next_followup_label": "今天下午",
+            "next_followup_label": "15:00",
             "ai_suggestion": "同步第二家精品车商复评结果+置换补贴",
             "ai_confidence": "高",
             "moments_insights": "前天发跨城高速拥堵照片感叹开长途腰酸，球友老郑评论安利高速 NOA 智驾",
@@ -792,8 +836,8 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
             "sales_stage": "邀约试驾",
             "intent_level": "A",
             "last_contact_at": eight_days_ago_dt.strftime("%Y-%m-%d 18:40"),
-            "last_contact_ts": int(eight_days_ago_dt.timestamp()),
-            "awaiting_reply_status": "等待客户回复",
+            "last_contact_ts": int(eight_days_ago_dt.replace(hour=18, minute=40).timestamp()),
+            "awaiting_reply_status": "我方待回",
             "next_followup_at": yesterday,
             "next_followup_label": "昨天（已逾期）",
             "ai_suggestion": "发送新能源绿牌申领流程+确认明日试驾",
@@ -831,8 +875,8 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
             "scheduled_test_drive_at": "",
             "sales_stage": "需求沟通",
             "intent_level": "B",
-            "last_contact_at": yesterday_dt.strftime("%Y-%m-%d 11:20"),
-            "last_contact_ts": int(yesterday_dt.replace(hour=11, minute=20).timestamp()),
+            "last_contact_at": yesterday_dt.strftime("%Y-%m-%d 11:25"),
+            "last_contact_ts": int(yesterday_dt.replace(hour=11, minute=25).timestamp()),
             "awaiting_reply_status": "已收尾",
             "next_followup_at": next_mon,
             "next_followup_label": "下周一",
@@ -1018,7 +1062,7 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
                 yesterday_dt.strftime("%Y-%m-%d 16:10:00"),
                 "peer",
                 "text",
-                "小陈，上周试完海湾蓝那台 SU7 Max 我自己挺心动的，底盘质感比我现开这台宝马3系扎实不少，预算30到35万没问题。",
+                "小陈，前两天试完海湾蓝那台 SU7 Max 我自己挺心动的，底盘质感比我现开这台宝马3系扎实不少，预算30到35万没问题。",
                 "",
             ),
             (
@@ -1093,6 +1137,16 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
             ),
             (
                 "demo_wxid_chen",
+                "dm_chen_1b",
+                int(twelve_days_ago_dt.replace(hour=19, minute=42).timestamp()),
+                twelve_days_ago_dt.strftime("%Y-%m-%d 19:42:00"),
+                "me",
+                "text",
+                "没问题陈工！SU7 Pro 原生接入米家生态，离家自动关灯、到家前自动开空调都能一键联动，随时欢迎您带家人来试驾。",
+                "",
+            ),
+            (
+                "demo_wxid_chen",
                 "dm_chen_2",
                 int(eight_days_ago_dt.replace(hour=18, minute=40).timestamp()),
                 eight_days_ago_dt.strftime("%Y-%m-%d 18:40:00"),
@@ -1109,6 +1163,16 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
                 "peer",
                 "text",
                 "流金粉那台 SU7 我爸妈也同意赞助首付啦！不过我刚飞外地出差，下周一才回来，等我回来约你带爸妈一起去店里看实车哈。",
+                "",
+            ),
+            (
+                "demo_wxid_zhao",
+                "dm_zhao_2",
+                int(yesterday_dt.replace(hour=11, minute=25).timestamp()),
+                yesterday_dt.strftime("%Y-%m-%d 11:25:00"),
+                "me",
+                "text",
+                "太棒啦，祝赵小姐出差顺利！我下周一再联系您，到时候提前把流金粉展车停在自然光最好的位置等您和叔叔阿姨。",
                 "",
             ),
         ]
@@ -1128,15 +1192,15 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
                 "demo_wxid_zhang",
                 "dsns_1",
                 "示例客户 01",
-                int(now.replace(hour=8, minute=15).timestamp()),
-                f"{today} 08:15",
+                int(last_sun_dt.replace(hour=17, minute=15).timestamp()),
+                last_sun_dt.strftime("%Y-%m-%d 17:15"),
                 "周末带老婆孩子去湖边露营吹吹风⛺，就是老三系后备箱真塞不下露营车和天幕了😂",
                 {
                     "location": "滴水湖露营基地",
                     "likes": ["林敏（孩他妈）", "周凯-SU7车主", "老刘"],
                     "comments": [
-                        {"author": "林敏（孩他妈）", "reply_to": "", "text": "下次换台装得下露营车、还能煮咖啡的车，不过安全第一哈！", "time": "08:26"},
-                        {"author": "周凯-SU7车主", "reply_to": "", "text": "早让你带嫂子去试 SU7 Max 了，前备箱+外放电露营真香", "time": "08:41"},
+                        {"author": "林敏（孩他妈）", "reply_to": "", "text": "下次换台装得下露营车、还能煮咖啡的车，不过安全第一哈！", "time": "17:26"},
+                        {"author": "周凯-SU7车主", "reply_to": "", "text": "早让你带嫂子去试 SU7 Max 了，前备箱+外放电露营真香", "time": "17:41"},
                     ],
                 },
             ),
@@ -1227,17 +1291,26 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
                 (wxid, suid, nick, cts, ttxt, content, json.dumps(interactions, ensure_ascii=False), ts_now),
             )
 
-        for who, uid, hours, task, text, content in [
-            ('li','dm_5','10:30','回复 15 万首付金融方案','好的，明早十点半前给您发月供对比。','发送月供与总利息对比'),
-            ('wang','dm_6','15:00','确认置换复评估价结果','明天下午三点前给您回复复评进度。','回复凯美瑞置换复评进度'),
+        for who, uid, msg_dt, hours, task, text, content in [
+            ('li', 'dm_5', yesterday_dt.replace(hour=20, minute=20, second=0), '10:30',
+             '回复 15 万首付金融方案', '好的，明早十点半前给您发月供对比。', '发送月供与总利息对比'),
+            ('wang', 'dm_6', yesterday_dt.replace(hour=14, minute=15, second=0), '15:00',
+             '确认置换复评估价结果', '明天下午三点前给您回复复评进度。', '回复凯美瑞置换复评进度'),
         ]:
             wxid = 'demo_wxid_' + who
             mid = conn.execute('''INSERT INTO messages(wxid,msg_uid,create_time,time_text,direction,msg_type,content,archived,is_demo,created_at)
-                VALUES(?,?,?,?,'me','text',?,1,1,?)''', (wxid,uid,t_base+15000,yesterday+' 20:20:00',text,ts_now)).lastrowid
+                VALUES(?,?,?,?,'me','text',?,1,1,?)''',
+                (wxid, uid, int(msg_dt.timestamp()), msg_dt.strftime('%Y-%m-%d %H:%M:%S'), text, ts_now)).lastrowid
             cid = conn.execute('''INSERT INTO commitments(wxid,owner,content,due_at,message_id,evidence,created_at,updated_at)
                 VALUES(?,'sales',?,?,?,?,?,?)''', (wxid,content,today+' '+hours,mid,text,ts_now,ts_now)).lastrowid
             conn.execute("""UPDATE followup_tasks SET source='rule',task_key=?,task_type='承诺',followup_time_label=?
                 WHERE wxid=? AND is_demo=1 AND suggested_action=?""", (f'commitment:{cid}',hours,wxid,task))
+        li_ack_dt = yesterday_dt.replace(hour=20, minute=21, second=0)
+        conn.execute(
+            """INSERT INTO messages(wxid,msg_uid,create_time,time_text,direction,msg_type,content,archived,is_demo,created_at)
+               VALUES('demo_wxid_li','dm_5b',?,?,'peer','text','好的，顺带把 5 年期的月供和总利息也列一下哈，明早发我就行！',1,1,?)""",
+            (int(li_ack_dt.timestamp()), li_ack_dt.strftime("%Y-%m-%d %H:%M:%S"), ts_now),
+        )
     return {"success": True, "seeded_customers": 5, "seeded_colleagues": 1, "seeded_tasks": len(demo_tasks)}
 
 
@@ -1269,7 +1342,7 @@ def cmd_status(args: argparse.Namespace) -> None:
             "messages_total": conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0],
             "messages_unarchived": conn.execute("SELECT COUNT(*) FROM messages JOIN customers USING(wxid) WHERE archived=0 AND role NOT IN ('colleague','ignored')").fetchone()[0],
             "voices_pending_transcript": conn.execute(
-                "SELECT COUNT(*) FROM messages JOIN customers USING(wxid) WHERE (voice_transcribed = 0 OR content LIKE '%无法识别或空白%') AND voice_wav_path != '' AND role NOT IN ('colleague','ignored')"
+                "SELECT COUNT(*) FROM messages JOIN customers USING(wxid) WHERE voice_transcribed = 0 AND voice_wav_path != '' AND role NOT IN ('colleague','ignored')"
             ).fetchone()[0],
             "moments_total": conn.execute("SELECT COUNT(*) FROM moments").fetchone()[0],
             "moments_unarchived": conn.execute("SELECT COUNT(*) FROM moments JOIN customers USING(wxid) WHERE archived = 0 AND role NOT IN ('colleague','ignored')").fetchone()[0],
@@ -1287,7 +1360,7 @@ def cmd_pending_voices(args: argparse.Namespace) -> None:
             SELECT m.id, m.wxid, c.wx_remark, c.wx_nickname, m.time_text, m.direction, m.voice_wav_path
               FROM messages m
               LEFT JOIN customers c ON c.wxid = m.wxid
-             WHERE (m.voice_transcribed = 0 OR m.content LIKE '%无法识别或空白%')
+             WHERE m.voice_transcribed = 0
                AND m.voice_wav_path != '' AND m.msg_type='voice'
                AND c.role NOT IN ('ignored','colleague') AND c.is_demo=0 AND m.is_demo=0
              ORDER BY m.create_time ASC
@@ -1478,7 +1551,7 @@ def cmd_apply_archive(args: argparse.Namespace) -> None:
                     for item in p.get('commitments', []):
                         workflow.record_commitment(conn, wxid, item, json.loads(batch['message_ids']))
                 conn.execute('DELETE FROM archive_batches WHERE wxid=?', (wxid,))
-                refresh_contact_stats(conn, wxid)
+                refresh_contact_stats(conn, wxid, new_messages=False)
                 upserted += 1
 
     cloud_res = maybe_auto_cloud_push(db_path)
@@ -1671,6 +1744,7 @@ def cmd_apply_advice(args: argparse.Namespace) -> None:
                     ON CONFLICT(wxid,source,task_key) WHERE task_key != '' DO UPDATE SET
                         customer_name=excluded.customer_name,priority=excluded.priority,suggested_action=excluded.suggested_action,
                         followup_date=excluded.followup_date,followup_time_label=excluded.followup_time_label,
+                        status_dirty=CASE WHEN followup_tasks.status != excluded.status THEN 1 ELSE followup_tasks.status_dirty END,
                         status=excluded.status,suggested_script=excluded.suggested_script,trigger_reason=excluded.trigger_reason,
                         batch_date=excluded.batch_date,advice_confidence=excluded.advice_confidence,updated_at=excluded.updated_at
                     WHERE followup_tasks.is_locked=0 AND followup_tasks.status IN ('待处理','暂缓')''',

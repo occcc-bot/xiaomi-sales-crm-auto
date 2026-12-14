@@ -303,7 +303,7 @@ def _sel(val: str) -> dict[str, Any] | None:
 
 
 def _multi_sel(val: str) -> list[dict[str, str]]:
-    parts = [p.strip().replace(",", " ") for p in re.split(r"[、,，;/]+", str(val or "")) if p.strip()]
+    parts = [p.strip().replace(",", " ") for p in re.split(r"[、,，;；/]+", str(val or "")) if p.strip()]
     return [{"name": p[:95]} for p in parts[:15]]
 
 
@@ -712,6 +712,8 @@ def _customer_to_notion_props(c: dict[str, Any]) -> dict[str, Any]:
         sel = _sel(c.get(key, ""))
         if sel:
             props[col] = {"select": sel}
+        elif c.get("notion_page_id"):
+            props[col] = {"select": None}
     return props
 
 
@@ -758,7 +760,7 @@ def _pull_completed(conn, headers, db_id, errors):
                 local_id = page.get("properties", {}).get("本地任务ID", {}).get("number")
                 if local_id is not None and local_id != local["id"]:
                     raise RuntimeError(f"任务[{local['id']}]: Notion 页面与本地任务编号冲突")
-                if local["status"] == "待处理" and not local["status_dirty"]:
+                if local["status"] in ("待处理", "暂缓") and not local["status_dirty"]:
                     completed.add(pid)
         if not res["has_more"]:
             break
@@ -775,7 +777,7 @@ def _pull_completed(conn, headers, db_id, errors):
             cur = conn.execute(
                 f"""UPDATE followup_tasks SET status = '已完成', feishu_dirty = 1, updated_at = ?
                      WHERE id = ? AND revision = ? AND notion_page_id = ? AND is_demo = 0
-                       AND status = '待处理' AND status_dirty = 0 AND notion_dirty = ? AND wxid = ?
+                       AND status IN ('待处理', '暂缓') AND status_dirty = 0 AND notion_dirty = ? AND wxid = ?
                        AND EXISTS (SELECT 1 FROM customers c WHERE c.wxid = followup_tasks.wxid
                                    AND {_ELIGIBLE} AND c.revision = ?)""",
                 (crm_db.now_iso(), r["id"], r["revision"], pid, r["notion_dirty"], r["wxid"], r["owner_revision"]),
@@ -830,7 +832,7 @@ def _sync_notion(conn, force_all):
         props = (_task_to_notion_props(data, row["cust_notion_page_id"]) if task
                  else _customer_to_notion_props(data))
         # 普通内容更新不应反向撤销刚在手机上勾选的完成状态。
-        if task and page_id and not row["status_dirty"] and row["status"] == "待处理":
+        if task and page_id and not row["status_dirty"] and row["status"] in ("待处理", "暂缓"):
             props.pop("状态")
         body = {"properties": props}
         url = "https://api.notion.com/v1/pages"
@@ -1064,11 +1066,17 @@ def _customer_to_feishu_fields(c: dict[str, Any]) -> dict[str, Any]:
         val = str(c.get(key) or "").strip()
         if val:
             fields[col] = val
+        elif c.get("feishu_record_id"):
+            fields[col] = None
 
     for col, key in [("关注竞品", "competitors"), ("核心关注点", "core_focus"), ("画像标签", "persona_tags")]:
-        items = [p.strip() for p in re.split(r"[、,，;/]+", str(c.get(key) or "")) if p.strip()]
+        if col == "画像标签" and "profile_notes" not in c:
+            continue
+        items = [p.strip() for p in re.split(r"[、,，;；/]+", str(c.get(key) or "")) if p.strip()]
         if items:
             fields[col] = items
+        elif c.get("feishu_record_id"):
+            fields[col] = []
 
     for col, key in [
         ("预约试驾日期", "scheduled_test_drive_at"),

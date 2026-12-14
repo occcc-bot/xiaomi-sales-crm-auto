@@ -550,23 +550,34 @@ def _sync_worker(
     mods = load_weflow_modules()
     contacts_map = load_detailed_contacts(mods)
 
-    private_sessions = [
-        s
-        for s in sessions
-        if is_private_human_chat(str(s.get("username") or ""))
-        and int(s.get("lastTimestamp") or s.get("sortTimestamp") or 0) >= default_since_ts
-    ]
-
     ts_now = crm_db.now_iso()
     contacts_touched = 0
     messages_inserted = 0
     voices_decoded = 0
+    voices_undecoded = 0
     skipped_excluded = 0
     export_failures = 0
 
     cli_bin = find_weflow_cli_bin()
 
     with closing(crm_db.connect_db(db_path)) as conn:
+        window_since_ts = default_since_ts
+        prev_sync_row = conn.execute("SELECT value FROM sync_state WHERE key = 'last_sync_iso'").fetchone()
+        if prev_sync_row and prev_sync_row[0]:
+            try:
+                prev_ts = int(dt.datetime.fromisoformat(str(prev_sync_row[0])).timestamp())
+                if prev_ts > 0:
+                    window_since_ts = min(default_since_ts, max(0, prev_ts - 60))
+            except ValueError:
+                pass
+
+        private_sessions = [
+            s
+            for s in sessions
+            if is_private_human_chat(str(s.get("username") or ""))
+            and int(s.get("lastTimestamp") or s.get("sortTimestamp") or 0) >= window_since_ts
+        ]
+
         for sess in private_sessions:
             wxid = str(sess["username"])
             sess_last_ts = int(sess.get("lastTimestamp") or sess.get("sortTimestamp") or 0)
@@ -608,7 +619,10 @@ def _sync_worker(
             if last_saved_ts >= sess_last_ts and not force:
                 continue
 
-            fetch_from_ts = max(default_since_ts, last_saved_ts - 60) if last_saved_ts > 0 else default_since_ts
+            if last_saved_ts > 0:
+                fetch_from_ts = max(0, last_saved_ts - 60) if not force else min(window_since_ts, max(0, last_saved_ts - 60))
+            else:
+                fetch_from_ts = window_since_ts
             from_iso = dt.datetime.fromtimestamp(fetch_from_ts).strftime("%Y-%m-%dT%H:%M:%S")
 
             safe_dir_name = re.sub(r"[^A-Za-z0-9._@-]", "_", wxid) or "unknown_contact"
@@ -682,6 +696,7 @@ def _sync_worker(
                     body = str(m.get("parsedContent") or m.get("content") or "").strip()
 
                     wav_abs = ""
+                    already_has_transcript = "[语音·本机转写" in body or "[语音转写]" in body
                     v_transcribed = 1
                     if mtype == "voice":
                         blob = voice_blobs.get(lid)
@@ -689,7 +704,9 @@ def _sync_worker(
                             wav_target = (voices_root / safe_dir_name / f"{ctime}_{lid}.wav").resolve()
                             if wav_target.is_file() or decode_silk_bytes_to_wav(blob, wav_target):
                                 wav_abs = str(wav_target)
-                                v_transcribed = 1 if ("[语音·本机转写" in body or "[语音转写]" in body) else 0
+                                v_transcribed = 1 if already_has_transcript else 0
+                        if not wav_abs and not already_has_transcript:
+                            body = "[语音未解码]"
 
                     cur_ins = conn.execute(
                         """
@@ -719,6 +736,8 @@ def _sync_worker(
                         messages_inserted += 1
                         if wav_abs:
                             voices_decoded += 1
+                        elif mtype == "voice" and not already_has_transcript:
+                            voices_undecoded += 1
 
                 if new_for_contact > 0:
                     contacts_touched += 1
@@ -731,15 +750,16 @@ def _sync_worker(
             ).fetchall()
         }
         sns_result = _sync_moments(
-            conn, mods, known_wxids, since_ts=default_since_ts, contacts_map=contacts_map
+            conn, mods, known_wxids, since_ts=window_since_ts, contacts_map=contacts_map
         )
 
-        coverage = "partial" if export_failures > 0 else "ok"
+        coverage = "partial" if (export_failures > 0 or voices_undecoded > 0) else "ok"
         with conn:
-            conn.execute(
-                "INSERT OR REPLACE INTO sync_state (key, value, updated_at) VALUES ('last_sync_iso', ?, ?)",
-                (ts_now, ts_now),
-            )
+            if coverage == "ok":
+                conn.execute(
+                    "INSERT OR REPLACE INTO sync_state (key, value, updated_at) VALUES ('last_sync_iso', ?, ?)",
+                    (ts_now, ts_now),
+                )
             conn.execute(
                 "INSERT OR REPLACE INTO sync_state (key, value, updated_at) VALUES ('last_attempt_status', ?, ?)",
                 (coverage, ts_now),
@@ -766,6 +786,7 @@ def _sync_worker(
         "contacts_with_new_messages": contacts_touched,
         "messages_inserted": messages_inserted,
         "voices_decoded_to_wav": voices_decoded,
+        "voices_undecoded": voices_undecoded,
         "moments_sync": sns_result,
         "export_failures": export_failures,
         "next_actions": {

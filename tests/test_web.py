@@ -401,6 +401,24 @@ class WebTest(unittest.TestCase):
         self.assertEqual(detail["long_term_stats"]["top_moments_interactors"][0]["name"], "闺蜜甲")
         self.assertEqual(detail["moments"][0]["interactions"]["location"], "旗舰展厅")
 
+    def test_summary_fields_not_locked_ai_task_edit_and_feishu_token_clear(self):
+        ai_tid = self.create("2032-06-01", suggested_action="AI初始建议", followup_time_label="10:30")
+        with self.db:
+            self.db.execute("UPDATE followup_tasks SET source='ai', is_locked=0 WHERE id=?", (ai_tid,))
+        crm_db.refresh_next_followup(self.db, "test-a")
+        self.db.commit()
+        self.request("PATCH", PROFILE, {"ai_suggestion": "人工微调AI建议"})
+        self.assertEqual(self.locks(), set())
+        self.assertEqual((self.task(ai_tid)["suggested_action"], self.task(ai_tid)["is_locked"]), ("人工微调AI建议", 1))
+        # Rescheduling preserves explicit clock time 10:30
+        self.request("PATCH", f"/api/tasks/{ai_tid}", {"followup_date": "2032-06-05"})
+        self.assertEqual(self.task(ai_tid)["followup_time_label"], "10:30")
+        # Explicitly empty feishu_app_token clears binding for fresh Bitable creation
+        crm_db.set_settings(self.db, {"feishu_app_token": "tok1", "feishu_customers_table_id": "t1", "feishu_tasks_table_id": "t2"})
+        self.request("POST", "/api/settings", {"feishu_app_token": ""})
+        cfg = crm_db.get_settings(self.db)
+        self.assertEqual((cfg.get("feishu_app_token"), cfg.get("feishu_customers_table_id")), ("", ""))
+
 
 if __name__ == "__main__":
     unittest.main()

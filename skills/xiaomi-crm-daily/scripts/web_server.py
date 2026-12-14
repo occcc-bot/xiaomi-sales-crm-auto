@@ -183,10 +183,11 @@ def _task_history(conn: sqlite3.Connection, view: str, search: str) -> list[dict
 
 
 def _customer_changes(row: sqlite3.Row, fields: dict[str, Any]) -> dict[str, Any]:
-    """全表单回填不算人工修改；显式分拣例外，即使角色不变也确认角色锁。"""
+    """全表单回填不算人工修改；显式分拣例外，即使角色不变也确认角色锁。任务推导摘要字段不写入人工锁。"""
     changes = {k: v for k, v in fields.items() if v != row[k]}
     locks = set(json.loads(row["locked_fields"]))
-    updated = locks | changes.keys()
+    derived_summary = {"next_followup_at", "next_followup_label", "ai_suggestion"}
+    updated = (locks - derived_summary) | (changes.keys() - derived_summary)
     if "role" in changes or fields.keys() == {"role"}:
         if fields["role"] in ("pending", "unknown"):
             updated.discard("role")
@@ -220,12 +221,21 @@ def _update_customer(conn: sqlite3.Connection, row: sqlite3.Row, fields: dict[st
     elif is_customer and row["role"] != "customer":
         crm_db.refresh_next_followup(conn, wxid)
     elif is_customer and changes.get("ai_suggestion") and date:
-        # 单改档案的下一步建议时，仅同步当前摘要对应的人工任务，不复活已关单的任务。
-        conn.execute("""
+        # 单改档案的下一步建议时，优先同步当前摘要对应的人工任务，若顶层为 AI/普通任务则原位更新并加锁。
+        cur = conn.execute("""
             UPDATE followup_tasks SET suggested_action=?, is_locked=1, updated_at=?
              WHERE wxid=? AND source='manual' AND task_key='profile' AND status='待处理'
                AND followup_date=? AND suggested_action=? AND followup_time_label=?
         """, (changes["ai_suggestion"], changes["updated_at"], wxid, date, row["ai_suggestion"], label))
+        if not cur.rowcount:
+            conn.execute("""
+                UPDATE followup_tasks SET suggested_action=?, is_locked=1, updated_at=?
+                 WHERE id = (
+                     SELECT id FROM followup_tasks
+                      WHERE wxid=? AND status='待处理' AND followup_date=? AND suggested_action=? AND source != 'rule'
+                      ORDER BY CASE priority WHEN '🔴 高' THEN 0 WHEN '🟡 中' THEN 1 ELSE 2 END, id LIMIT 1
+                 )
+            """, (changes["ai_suggestion"], changes["updated_at"], wxid, date, row["ai_suggestion"]))
     return True
 
 
@@ -449,9 +459,9 @@ class CrmRequestHandler(BaseHTTPRequestHandler):
                    COUNT(*) FILTER (WHERE intent_level IN ('S', 'A') AND sales_stage NOT IN ('已交付', '暂缓或战败')) AS high_intent,
                    COUNT(*) FILTER (WHERE last_contact_ts > 0 AND last_contact_ts <= ? AND sales_stage NOT IN ('已交付', '暂缓或战败')) AS stale_7d,
                    COUNT(*) FILTER (WHERE awaiting_reply_status='等待客户回复' AND sales_stage NOT IN ('已交付', '暂缓或战败')) AS awaiting_customer,
-                   COUNT(*) FILTER (WHERE test_drive_status='已预约试驾' OR scheduled_test_drive_at >= ?) AS upcoming_test_drive
+                   COUNT(*) FILTER (WHERE sales_stage NOT IN ('已交付', '暂缓或战败') AND ((test_drive_status='已预约试驾' AND (scheduled_test_drive_at='' OR scheduled_test_drive_at >= ?)) OR (scheduled_test_drive_at != '' AND scheduled_test_drive_at >= ?))) AS upcoming_test_drive
               FROM customers WHERE role='customer'
-        """, (stale_ts, today)).fetchone())
+        """, (stale_ts, today, today)).fetchone())
         counts.update(conn.execute("""
             SELECT COUNT(*) FILTER (WHERE role IN ('pending','unknown')) AS pending,
                    COUNT(*) FILTER (WHERE role IN ('colleague','ignored')) AS excluded,
@@ -461,10 +471,10 @@ class CrmRequestHandler(BaseHTTPRequestHandler):
         pipeline = dict(conn.execute("""
             SELECT COUNT(*) FILTER (WHERE voice_transcribed=0 AND voice_wav_path!='') AS pending_voices,
                    COUNT(*) FILTER (WHERE archived=0) AS unarchived_messages
-              FROM messages JOIN customers USING (wxid) WHERE role='customer'
+              FROM messages m JOIN customers c USING (wxid) WHERE c.role='customer' AND c.is_demo=0 AND m.is_demo=0
         """).fetchone())
         pipeline["unarchived_moments"] = conn.execute(
-            "SELECT COUNT(*) FROM moments JOIN customers USING (wxid) WHERE role='customer' AND archived=0"
+            "SELECT COUNT(*) FROM moments s JOIN customers c USING (wxid) WHERE c.role='customer' AND c.is_demo=0 AND s.is_demo=0 AND s.archived=0"
         ).fetchone()[0]
         for key in ("notion_dirty", "feishu_dirty"):
             pipeline[key] = conn.execute(f"""
@@ -639,10 +649,16 @@ class CrmRequestHandler(BaseHTTPRequestHandler):
                 changes["status_dirty"] = 1
             if "followup_date" in changes:
                 date = changes["followup_date"]
-                # 承诺任务由 task_commitment_state 触发器同步日期及状态，保留截止时分。
-                old_label = row["followup_time_label"]
-                suffix = old_label[10:] if old_label.startswith(row["followup_date"]) else ""
-                changes["followup_time_label"] = changes.get("followup_time_label") or date + suffix
+                # 承诺任务由 task_commitment_state 触发器同步日期及状态，保留截止时分或独立时刻说明。
+                old_label = str(row["followup_time_label"] or "").strip()
+                if "followup_time_label" in changes and changes["followup_time_label"]:
+                    pass
+                elif old_label.startswith(row["followup_date"]):
+                    changes["followup_time_label"] = date + old_label[10:]
+                elif re.fullmatch(r"\d{1,2}:\d{2}", old_label):
+                    changes["followup_time_label"] = old_label
+                else:
+                    changes["followup_time_label"] = changes.get("followup_time_label") or date
             changes.update(is_locked=1, notion_dirty=1, feishu_dirty=1, updated_at=crm_db.now_iso())
             cols = ", ".join(f"{k} = ?" for k in changes)
             conn.execute(f"UPDATE followup_tasks SET {cols} WHERE id = ?", [*changes.values(), task_id])
@@ -681,6 +697,11 @@ class CrmRequestHandler(BaseHTTPRequestHandler):
                     raise ApiError("云端配置必须为文本")
                 else:
                     value = value.strip()
+                    if key == "feishu_app_token" and value == "":
+                        if cfg.get("feishu_app_token"):
+                            for binding in ("feishu_app_token", "feishu_app_url", "feishu_customers_table_id", "feishu_tasks_table_id"):
+                                clean[binding] = ""
+                        continue
                     if not value or "•" in value or "****" in value:
                         continue
                     if key == "notion_parent_page_id":

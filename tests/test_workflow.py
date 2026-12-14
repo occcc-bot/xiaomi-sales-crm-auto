@@ -282,6 +282,50 @@ class WorkflowTest(unittest.TestCase):
         out = self.cli('run-finish', '--run-id', run['run_id'], '--status', 'success')
         self.assertEqual(out['snapshot']['status'], 'success')
 
+    def test_audit_regressions_advice_status_dirty_reply_lock_and_demo_sanity(self):
+        self.cli('apply-advice', payload={'tasks': [{'wxid': 'a', 'task_key': 'trip:1', 'suggested_action': '出差后回访', 'status': '暂缓'}]})
+        with self.c:
+            self.c.execute("UPDATE followup_tasks SET status_dirty=0, notion_page_id='np1', notion_dirty=0 WHERE task_key='trip:1'")
+        self.cli('apply-advice', payload={'tasks': [{'wxid': 'a', 'task_key': 'trip:1', 'suggested_action': '出差后回访', 'status': '待处理'}]})
+        st, sdirty, ndirty = self.c.execute("SELECT status, status_dirty, notion_dirty FROM followup_tasks WHERE task_key='trip:1'").fetchone()
+        self.assertEqual((st, sdirty, ndirty), ('待处理', 1, 1))
+
+        with self.c:
+            self.c.execute("""INSERT INTO messages(wxid,msg_uid,create_time,time_text,direction,msg_type,content,archived,created_at)
+                VALUES('a','c3_m1',1733000000,'2026-12-01 10:00:00','peer','text','我下午顺路过来',0,'2026-12-01')""")
+            self.c.execute("UPDATE customers SET last_contact_ts=1733000000, awaiting_reply_status='等待客户回复', locked_fields='[\"awaiting_reply_status\"]' WHERE wxid='a'")
+        self.cli('apply-archive', payload={'profiles': [self.take()]})
+        self.assertEqual(self.c.execute("SELECT awaiting_reply_status FROM customers WHERE wxid='a'").fetchone()[0], '等待客户回复')
+
+        with self.c:
+            self.c.execute("DELETE FROM messages WHERE wxid='a'")
+            self.c.execute("""INSERT INTO messages(wxid,msg_uid,create_time,time_text,direction,msg_type,content,archived,created_at)
+                VALUES ('a','d1',1733058000,'2026-12-01 21:00:00','peer','text','晚安',1,'2026-12-01'),
+                       ('a','d2',1733101200,'2026-12-02 09:00:00','peer','text','早安',1,'2026-12-02')""")
+            self.c.execute("""INSERT INTO moments(wxid,sns_uid,author_nickname,create_time,time_text,content,comments_json,archived,created_at)
+                VALUES ('a','self_sns','客户原昵称',1733101200,'2026-12-02 09:05','晒车',?,1,'2026-12-02')""",
+                (json.dumps({'comments': [{'author': '客户原昵称', 'text': '统一回复谢谢'}, {'author': '真实好友', 'text': '帅'}]}, ensure_ascii=False),))
+        lt = db.compute_customer_long_term_stats(self.c, 'a')
+        self.assertGreaterEqual(lt['span_days'], lt['active_days'])
+        self.assertEqual([x['name'] for x in lt['top_moments_interactors']], ['真实好友'])
+
+        demo_db = self.path.with_name('demo_sanity.db')
+        db.seed_demo_data(demo_db)
+        with contextlib.closing(db.connect_db(demo_db)) as dc:
+            sat_str = dc.execute("SELECT scheduled_test_drive_at FROM customers WHERE wxid='demo_wxid_zhang'").fetchone()[0]
+            mon_str = dc.execute("SELECT next_followup_at FROM customers WHERE wxid='demo_wxid_zhao'").fetchone()[0]
+            self.assertEqual(dt.date.fromisoformat(sat_str).weekday(), 5)
+            self.assertEqual(dt.date.fromisoformat(mon_str).weekday(), 0)
+            now_ts = int(dt.datetime.now().timestamp()) + 60
+            max_sns_ts = dc.execute("SELECT MAX(create_time) FROM moments WHERE is_demo=1").fetchone()[0]
+            self.assertLessEqual(max_sns_ts, now_ts)
+            for row in dc.execute("SELECT wxid, last_contact_at, awaiting_reply_status FROM customers WHERE role='customer' AND is_demo=1"):
+                last_msg = dc.execute("SELECT time_text, direction FROM messages WHERE wxid=? ORDER BY create_time DESC, id DESC LIMIT 1", (row['wxid'],)).fetchone()
+                self.assertEqual(row['last_contact_at'], last_msg['time_text'][:16], row['wxid'])
+                if row['awaiting_reply_status'] != '已收尾':
+                    expected_rep = '我方待回' if last_msg['direction'] == 'peer' else '等待客户回复'
+                    self.assertEqual(row['awaiting_reply_status'], expected_rep, row['wxid'])
+
 
 if __name__ == '__main__':
     unittest.main()
