@@ -1,0 +1,202 @@
+"""Business regressions: synthetic data only, no external connections."""
+import contextlib
+import datetime as dt
+import io
+import json
+from pathlib import Path
+import sqlite3
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SCRIPTS = Path(__file__).resolve().parents[1] / 'skills/xiaomi-crm-daily/scripts'
+sys.path.insert(0, str(SCRIPTS))
+import crm_db as db
+
+
+class WorkflowTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / 'crm.db'
+        self.c = db.connect_db(self.path)
+        self.addCleanup(self.c.close)
+        self.today = db.today_str()
+        self.tomorrow = (dt.date.today() + dt.timedelta(days=1)).isoformat()
+        self.c.execute("INSERT INTO customers(wxid,role,customer_name,created_at,updated_at,ai_confidence) VALUES ('a','customer','张先生',?,?,'低')", (self.today,self.today))
+        self.c.commit()
+
+    def cli(self, *args, payload=None):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout), patch.object(sys,'stdin',io.StringIO(json.dumps(payload))):
+            parsed = db.build_parser().parse_args(['--db',str(self.path), *args])
+            parsed.func(parsed)
+        return json.loads(stdout.getvalue())
+
+    def add_msg(self, uid, voice=False):
+        with self.c:
+            return self.c.execute('''INSERT INTO messages(wxid,msg_uid,create_time,time_text,direction,msg_type,content,voice_transcribed,created_at)
+                                    VALUES('a',?,1,?,'me',?,?,?,?)''',
+                                  (uid, self.today, 'voice' if voice else 'text', '明天给您报价', int(not voice),self.today)).lastrowid
+
+    def take(self):
+        row = self.cli('pending-archive')['contacts'][0]
+        return dict(wxid='a', batch_id=row['batch_id'], reviewed_no_change=True, archived_message_ids=[m['id'] for m in row['new_messages']],
+                    archived_moment_ids=[m['id'] for m in row['new_moments']])
+
+    def test_confirmation_only_for_seen_ids(self):
+        first = self.add_msg('1')
+        voice = self.add_msg('2', True)
+        profile = self.take()
+        self.assertEqual(profile['archived_message_ids'], [first])
+        late = self.add_msg('3')
+        with self.assertRaises(ValueError):
+            self.cli('apply-archive',payload={'profiles':[dict(profile, archived_message_ids=[])]})
+        self.cli('apply-archive',payload={'profiles':[profile]})
+        self.assertEqual(self.take()['archived_message_ids'], [late])
+        self.cli('save-transcripts',payload=[{'id':voice,'transcript':'改期'}])
+        self.assertEqual(self.take()['archived_message_ids'], [voice,late])
+        self.cli('apply-archive',payload={'profiles':[self.take()]})
+        self.cli('save-transcripts',payload=[{'id':voice,'transcript':'改期到下周'}])
+        self.assertEqual(self.take()['archived_message_ids'], [voice])
+
+    def test_commitment_verification_and_state(self):
+        mid = self.add_msg('m')
+        p = self.take()
+        item = dict(owner='sales',message_id=mid,content='回复报价',due_at=self.tomorrow+' 14:30',evidence='明天给您报价')
+        with self.assertRaises(ValueError):
+            self.cli('apply-archive',payload={'profiles':[dict(p,commitments=[dict(item,owner='customer')])]})
+        self.cli('apply-archive',payload={'profiles':[dict(p,commitments=[item])]})
+        self.assertEqual(db.get_commitments(self.c)[0]['due_at'], self.tomorrow+' 14:30')
+        self.assertEqual(self.c.execute('SELECT next_followup_at FROM customers').fetchone()[0],self.tomorrow)
+        with self.c:
+            self.c.execute("UPDATE followup_tasks SET status='已完成'")
+        self.assertFalse(db.get_commitments(self.c))
+        with self.c:
+            self.assertTrue(db.set_commitment_status(self.c,1,'待履行'))
+        self.assertEqual(self.c.execute('SELECT status FROM followup_tasks').fetchone()[0],'待处理')
+
+    def test_manual_fields_and_repeated_advice(self):
+        with self.c:
+            self.c.execute("UPDATE customers SET budget_range='25万',locked_fields='[\"budget_range\"]'")
+            db.sync_manual_followup(self.c,'a',self.today,'上午','置换')
+        self.add_msg('m')
+        self.cli('apply-archive',payload={'profiles':[dict(self.take(),budget_range='40万',role='ignored')]})
+        tasks = [dict(wxid='a',suggested_action=label,replace_existing_open_tasks=True) for label in ['贷款','试驾']]
+        tasks.append(dict(wxid='a',suggested_action='下月回访',status='暂缓'))
+        self.cli('apply-advice',payload={'tasks':tasks})
+        rows = [tuple(r) for r in self.c.execute('SELECT id,suggested_action FROM followup_tasks ORDER BY id')]
+        self.assertEqual(len(rows),4)
+        with self.c:
+            self.c.execute("UPDATE followup_tasks SET status='已完成' WHERE id=2")
+        self.cli('apply-advice',payload={'tasks':tasks})
+        self.assertEqual(rows,[tuple(r) for r in self.c.execute('SELECT id,suggested_action FROM followup_tasks ORDER BY id')])
+        self.assertEqual(self.c.execute('SELECT status FROM followup_tasks WHERE id=2').fetchone()[0],'已完成')
+        self.assertEqual(tuple(self.c.execute('SELECT role,budget_range,ai_confidence FROM customers').fetchone()),('customer','25万','低'))
+
+    def test_inactive_appointment_and_paging(self):
+        with self.c:
+            self.c.execute("UPDATE customers SET scheduled_test_drive_at=?,test_drive_status='已预约试驾'",(self.tomorrow,))
+            for i in range(16):
+                self.c.execute("INSERT INTO customers(wxid,role,next_followup_at,created_at,updated_at) VALUES (?,'customer',?,?,?)", (f'b{i}',self.today,self.today,self.today))
+        db.seed_demo_data(self.path)
+        seen = []
+        after = ''
+        while True:
+            out = self.cli('advisor-context','--after',after)
+            self.assertLessEqual(out['candidate_count'],8)
+            seen.extend(row['profile']['wxid'] for row in out['candidates'])
+            after = out['next_after']
+            if not after:
+                break
+        self.assertEqual(len(set(seen)),17)
+        self.assertIn('a',seen)
+        self.assertFalse(any(k.startswith('demo_') for k in seen))
+
+    def test_run_and_import(self):
+        run = self.cli('run-start')
+        self.assertTrue(Path(run['backup']).exists())
+        with self.assertRaises(ValueError):
+            self.cli('run-start')
+        file = self.path.parent/'input.jsonl'
+        file.write_text(json.dumps(dict(message_id='1',contact_id='a',sender='customer',timestamp=self.today+' 12:00:00',content='今天可以试驾吗？')),encoding='utf-8')
+        with self.c:
+            self.c.execute("UPDATE customers SET awaiting_reply_status='已收尾'")
+        for expected in [1,0]:
+            self.assertEqual(self.cli('import-file','--file',str(file))['inserted'],expected)
+        self.assertEqual(self.c.execute('SELECT awaiting_reply_status FROM customers').fetchone()[0],'我方待回')
+        with self.assertRaises(SystemExit):
+            self.cli('run-finish','--run-id',run['run_id'],'--status','success')
+        self.assertEqual(db.workflow_summary(self.c)['status'],'partial')
+        self.cli('apply-archive',payload={'profiles':[self.take()]})
+        out = self.cli('run-finish','--run-id',self.cli('run-start')['run_id'],'--status','success')
+        self.assertEqual(out['snapshot']['status'],'success')
+        self.assertTrue(Path(out['report']).is_file())
+
+    @contextlib.contextmanager
+    def assert_connections_closed(self):
+        # Hold strong references, so a passing test never depends on destructor/GC timing.
+        handles = []
+        real_connect = sqlite3.connect
+
+        def tracked(*args, **kwargs):
+            conn = real_connect(*args, **kwargs)
+            handles.append(conn)
+            self.addCleanup(conn.close)
+            return conn
+
+        with patch.object(sqlite3, 'connect', side_effect=tracked):
+            yield
+        self.assertTrue(handles)
+        for handle in handles:
+            with self.assertRaises(sqlite3.ProgrammingError):
+                handle.execute('SELECT 1')
+
+    def test_rollback_closes_archive_and_advice(self):
+        self.add_msg('persist')
+        p = dict(self.take(), customer_name='不应提交', archived_message_ids=[])
+        with self.assert_connections_closed():
+            with self.assertRaises(ValueError):
+                self.cli('apply-archive', payload={'profiles':[p]})
+            with self.assertRaises(ValueError):
+                self.cli('apply-advice', payload={'tasks':[{'wxid':'a','status':'未知'}]})
+            with self.assertRaises(ValueError):
+                self.cli('pending-archive', '--limit', '0')
+        self.assertEqual(self.c.execute('SELECT customer_name FROM customers').fetchone()[0], '张先生')
+
+    def test_duplicate_run_and_invalid_finish_close_handles(self):
+        with self.assert_connections_closed():
+            self.cli('run-start')
+            with self.assertRaises(ValueError):
+                self.cli('run-start')
+            with self.assertRaises(ValueError):
+                self.cli('run-finish', '--run-id', 'expired', '--status', 'failed')
+
+    def test_failed_schema_open_closes_handle(self):
+        with self.assert_connections_closed(), patch.object(db.workflow, 'migrate', side_effect=RuntimeError('migration')):
+            with self.assertRaises(RuntimeError):
+                db.connect_db(self.path.with_name('broken.db'))
+
+    def test_backup_destination_failure_closes_source(self):
+        with self.assert_connections_closed(), patch.object(db.workflow, 'uuid') as ids:
+            ids.uuid4.return_value.hex = 'unavailable/folder'
+            with self.assertRaises(sqlite3.OperationalError):
+                db.workflow.backup(self.path)
+
+    def test_legacy_migration_and_revision(self):
+        path = self.path.with_name('old.db')
+        old = sqlite3.connect(path)
+        old.executescript(db.SCHEMA_SQL)
+        old.execute("INSERT INTO customers(wxid,created_at,updated_at) VALUES('x','','')")
+        old.commit()
+        old.close()
+        with contextlib.closing(db.connect_db(path)) as migrated:
+            self.assertTrue(migrated.execute('SELECT customer_code FROM customers').fetchone()[0].startswith('XM-'))
+            migrated.execute("UPDATE customers SET intent_model='SU7'")
+            migrated.execute("UPDATE customers SET notion_dirty=0,notion_page_id='abc'")
+            self.assertEqual(migrated.execute('SELECT revision FROM customers').fetchone()[0],2)
+
+
+if __name__ == '__main__':
+    unittest.main()

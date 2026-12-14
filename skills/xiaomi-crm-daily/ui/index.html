@@ -1,0 +1,927 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f7f4">
+<title>销售工作台 · 小米汽车</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper:#f7f7f4; --ink:#212523; --body:#434844; --muted:#6e746f; --rule:#e7e8e3;
+  --soft:#f6f7f4; --accent:#ff6900; --orange:#b34b07; --peach:#fff2e6;
+  --red:#b64031; --rose:#fdf0ed; --green:#217257; --mint:#e8f5ee;
+  --radius:17px; --pad:24px; --shadow:0 2px 5px #35351c03,0 5px 18px #35351c03;
+}
+* {box-sizing:border-box}
+body,h1,h2,h3,p,dl,dd,figure {margin:0}
+body {background:var(--paper);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-wrap:anywhere}
+body:has(dialog[open]) {overflow:hidden}
+button,input,textarea,select {font:inherit;color:inherit;min-width:0}
+button {cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;background:none;padding:0;transition:color .15s,background .15s,border-color .15s;font-weight:500;line-height:1.45}
+button:disabled {cursor:not-allowed;opacity:.54}
+:focus-visible {outline:3px solid #f6a871;outline-offset:3px}
+a {color:var(--orange);text-underline-offset:3px}
+h1,h2,h3,strong,b {font-weight:650}
+h1 {font-size:28px;letter-spacing:-.6px;line-height:1.35}
+h2 {font-size:18px;line-height:1.45;letter-spacing:-.25px}
+h3 {font-size:15px} small,.small {font-size:12px;color:var(--muted)}
+[hidden],.hide {display:none!important}
+.ico {flex:none;width:18px;height:18px;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none;vertical-align:middle}
+.row,.spread,.cluster,.btn {display:flex;align-items:center;gap:10px;min-width:0}
+.spread {justify-content:space-between}.cluster {flex-wrap:wrap;gap:7px}.stack {display:grid;gap:14px;min-width:0}.grow {flex:1;min-width:0}
+.muted {color:var(--muted)}.danger {color:var(--red)}.good {color:var(--green)}.warm {color:var(--orange)}
+.pre {white-space:pre-wrap}.num {font-family:"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums}
+.btn,.icon-btn {display:inline-flex;flex-shrink:0;min-height:38px;background:white;padding:0 14px;border-radius:9px;border:1px solid #dedfda;gap:7px;font-size:13px;font-weight:550;white-space:nowrap}
+.btn:hover,.icon-btn:hover,.ghost:hover,.option:hover {background:#f1f2ee;border-color:#d2d5cd}
+.icon-btn {width:36px;padding:0;border-color:transparent;background:none;color:var(--body)}
+.primary {background:#ed6000;border-color:#ed6000;color:white;min-height:41px;padding:0 18px;font-size:14px;font-weight:600;box-shadow:0 2px 3px #b84d0b12}
+.primary:hover {background:#d75400;border-color:#d75400}
+.dark {background:var(--ink);color:white;border-color:var(--ink)}.dark:hover {background:#3c413e;border-color:#3c413e}
+.sm {font-size:12.5px;min-height:32px;padding:0 11px;gap:5px;border-radius:8px}.sm .ico,.link .ico,.tag .ico,.small .ico {width:15px;height:15px}
+.link {font-size:13px;color:var(--muted);gap:5px;min-height:30px}.link:hover,.person:hover,.text-btn:hover {color:var(--orange)}
+.text-btn {color:var(--orange);font-size:13px;min-height:30px}.ghost {padding:6px 10px;border-radius:8px;font-size:13px;color:var(--body)}
+.tag,.counter {display:inline-flex;align-items:center;gap:4px;border-radius:6px;background:#f1f3f0;color:#58605b;font-size:11.5px;font-weight:550;line-height:1.55;padding:2px 7px;max-width:100%}
+.counter {font-family:Arial,sans-serif;font-size:12px;padding:1px 7px;border-radius:20px}
+.peach {color:var(--orange);background:var(--peach)}.mint {color:var(--green);background:var(--mint)}.rose {color:var(--red);background:var(--rose)}.demo {background:#fff6d8;color:#86600a}
+.dot {display:inline-block;width:7px;height:7px;flex-shrink:0;border-radius:50%;background:#9ca19d}.dot.ok {background:#389679}.dot.err {background:#cd5946}.dot.busy {background:#ec8a29}
+.wrap {width:min(91%,1260px);margin-inline:auto}
+header {background:white;border-bottom:1px solid var(--rule);position:sticky;top:0;z-index:3}
+.top {height:68px;gap:clamp(22px,4vw,64px)}.brand {font-weight:680;font-size:18px;letter-spacing:.2px;gap:11px;flex:none}.logo {width:34px;height:34px}
+nav {height:100%;display:flex;gap:clamp(18px,2.5vw,38px)}nav button {height:100%;color:var(--muted);position:relative;font-size:15px;white-space:nowrap}
+nav button[aria-current],.tabs button[aria-current] {color:var(--ink);font-weight:650}
+nav button[aria-current]:after,.tabs button[aria-current]:after {content:"";position:absolute;bottom:0;height:3px;border-radius:3px;background:var(--accent);inset-inline:0}
+nav button:hover,.tabs button:hover {color:var(--ink)}
+.tools {margin-left:auto;gap:12px;flex-shrink:0}.tools .btn {min-height:35px}.tools .icon-btn {margin-right:-7px}
+#runBtn {gap:8px;font-size:13px;color:var(--body)}#runBtn .ico {width:14px}#demoFlag {cursor:pointer;min-height:28px}
+main {padding:30px 0 60px}.page-head {margin-bottom:22px}.date {font-size:14px;color:var(--muted);border-left:1px solid #dadcd4;line-height:1.2;padding-left:16px;margin-left:6px}
+.panel {background:white;border:1px solid var(--rule);border-radius:var(--radius);box-shadow:var(--shadow);min-width:0}
+#summary {display:flex;align-items:stretch;padding:20px 4px;min-height:116px;margin-bottom:22px}
+.metric {flex:1;flex-direction:column;align-items:flex-start;position:relative;gap:9px;padding:1px 0 1px clamp(16px,2.3vw,36px)}
+.metric+.metric:before {content:"";position:absolute;left:0;top:6px;bottom:6px;border-left:1px solid var(--rule)}
+.metric-label {display:flex;align-items:center;gap:8px;font-size:14px;color:var(--body);white-space:nowrap}
+.metric .ico {color:#737b76}.metric:first-child .ico {color:#ed650c}.metric:hover .metric-label {color:var(--orange)}
+.metric strong {font-size:34px;line-height:1.1;font-weight:600;letter-spacing:-1px;margin-right:8px}
+.metric small {font-weight:400}.metric.alert strong,.metric.alert .ico {color:var(--red)}
+.car {width:25%;margin:-6px 2.1% -7px 0;align-self:center;max-height:99px;pointer-events:none}
+#attention,#coverageWarning {margin:-5px 0 16px;padding:10px 15px;border-radius:10px;background:#fff1e1;color:#874313;font-size:13px;text-align:left;width:100%;justify-content:flex-start}
+#attention .ico:last-child,#coverageWarning .ico:last-child {margin-left:auto}
+#coverageWarning {display:flex;align-items:center;gap:10px;background:#fff0df}
+#coverageWarning .link {margin-left:auto;color:inherit;flex:none}
+#cloudScopeNote {margin:-8px 0 19px;line-height:1.75}
+#cloudModal[aria-busy=true] .dfoot small {display:none}
+#cloudModal[aria-busy=true] .dfoot:before {content:"正在处理，请稍候…";margin-right:auto;color:var(--orange);font-size:13px}
+.workspace {display:grid;grid-template-columns:minmax(0,1fr) clamp(310px,26vw,352px);gap:22px;align-items:start}
+.workspace.people {display:block}.people aside,.people #mobileDue {display:none}
+aside {display:grid;gap:18px;min-width:0}.panel-title {padding:21px var(--pad) 0}.panel-title .row {gap:8px}
+.search {display:flex;align-items:center;gap:8px;padding:0 12px;background:#f7f8f6;border:1px solid var(--rule);border-radius:9px;color:var(--muted);width:min(53%,272px);height:36px}
+.search input {padding:0;background:transparent;border:none;outline:none;font-size:13px;width:100%;color:var(--ink)}.search .ico {width:16px}
+.search:focus-within,.field :is(input,select,textarea):focus {border-color:#ef9d65;box-shadow:0 0 0 3px #ffe9d989;background:white;outline:none}
+.tabs {position:relative;display:flex;gap:24px;overflow:auto;scrollbar-width:none;border-bottom:1px solid var(--rule);padding-inline:var(--pad)}.tabs::-webkit-scrollbar {display:none}
+.tabs button {position:relative;min-height:52px;flex:none;font-size:13.5px;color:var(--muted);white-space:nowrap}
+.tabs button[aria-current]:after {height:2.5px}.tabs .count {font-size:12px;font-weight:500}.tabs button[aria-current] .count {color:var(--orange)}
+#viewTabs {margin-top:6px}#contentArea[aria-busy=true] {opacity:.55;pointer-events:none}
+.task {padding:23px var(--pad) 18px;display:grid;grid-template-columns:94px minmax(0,1fr);gap:18px}
+.task+.task,.person-row+.person-row,.due-item+.due-item,.record+.record {border-top:1px solid var(--rule)}
+.when {padding:2px 8px 0 0}.time {font-size:16px;line-height:1.4;font-weight:650;letter-spacing:-.25px}.time.clock {font-size:21px;line-height:1.2}
+.priority {display:flex;gap:6px;align-items:center;margin:7px 0;font-size:12px;color:var(--muted)}.priority .dot {width:6px;height:6px}
+.task-main {min-width:0}.task-head {align-items:flex-start}.task-id {gap:7px 9px;min-height:31px}
+.person {font-size:16px;color:var(--ink);font-weight:650;text-align:left;min-height:26px;max-width:100%}.model {font-size:13px;color:#59605d}
+.task-action {font-size:15px;color:#333834;font-weight:550;margin:6px 0 0;line-height:1.6}
+.task.closed .task-action {color:var(--muted)}.task.closed .when {color:var(--muted)}
+.script {margin-top:12px;background:#f7f8f6;border-radius:10px;padding:11px 13px;display:flex;align-items:flex-start;gap:10px;color:#505752;font-size:13.5px;line-height:1.75}
+.script>.ico {width:16px;color:#838b84;margin-top:3px}.script .link {flex:none;min-height:24px;color:#4b5650;font-size:12px}.script .link:hover {color:var(--orange)}
+.task-foot {margin-top:10px;gap:5px;flex-wrap:wrap}.task-foot .cluster {gap:16px}.task-foot .link {font-size:12.5px}
+[data-expand][aria-expanded=true] .ico {transform:rotate(180deg)}.link.danger {color:var(--red)}
+.details {background:var(--soft);border-radius:10px;padding:13px 16px;font-size:13px;display:grid;gap:7px;margin-top:8px;color:var(--body)}.details dt {color:var(--muted);flex-shrink:0}.details>div {align-items:start}
+.side {padding:21px 22px}.side h2 {font-size:16px}.side h2 .ico {color:var(--body)}.side>.spread {margin-bottom:3px}
+.due-item {padding:16px 0 14px}.due-item:last-child {padding-bottom:0}.due-item .person {font-size:14px}.due-item p {line-height:1.65;margin:5px 0;color:#353c37}
+.due-item .cluster {gap:6px}.due-date {font-size:12px;flex:none}.due-item>.spread:first-child {flex-wrap:wrap;gap:4px 8px}.due-actions {margin-top:6px}.due-actions .link,.due-actions .text-btn {font-size:12px;min-height:24px}
+.due-actions .good {color:var(--green)}.due-actions .good:hover {color:#164332}.due-actions .danger {color:var(--red)}
+.more {border-top:1px solid var(--rule);padding-top:14px;width:100%;margin-top:16px}.more .ico {width:14px}
+#reminders {display:grid;gap:4px;margin-top:10px}.shortcut {justify-content:flex-start;padding:11px 0;gap:11px;color:var(--body);font-size:14px}.shortcut:hover {color:var(--orange)}.shortcut .ico {color:#747e79}.shortcut .ico:last-child {width:15px;color:#929892}.shortcut b {margin-left:auto;color:var(--ink)}
+.last-sync {padding:0 7px;line-height:1.9}.last-sync .link {font-size:12px}
+#mobileDue {display:none}.empty {padding:56px 22px 62px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;color:var(--muted);font-size:13px}
+.empty>span {background:var(--soft);border-radius:50%;width:50px;height:50px;display:grid;place-items:center;margin-bottom:6px}.empty .ico {width:24px;height:24px}.empty b {color:var(--ink);font-size:16px}.empty .btn {margin-top:8px}.empty .btn .ico {width:16px}.compact {padding:24px 0 10px}.compact b {font-size:14px}.compact>span {height:39px;width:39px}.compact .ico {width:20px;height:20px}
+/* Customer list */
+.customer-grid {display:grid;align-items:center;grid-template-columns:1.25fr 1fr 1fr 1.06fr 1.52fr 114px;gap:17px;padding:18px var(--pad);font-size:13px}
+.customer-grid>* {min-width:0}.customer-grid small {display:block;margin-top:4px}.customer-grid .person {font-size:15px}.column-head {font-size:12px;padding-block:11px;color:var(--muted);background:#fafbf9}.row-tools {justify-content:flex-end;gap:8px}.person-row .details {margin:0 var(--pad) 16px}.person-row:hover {background:#fcfcfa}.person-row:last-child {border-radius:0 0 var(--radius) var(--radius)}.table-label {display:none}
+/* Dialogs and forms */
+dialog {width:min(520px,94vw);max-width:none;max-height:90vh;max-height:90dvh;border:0;color:var(--ink);border-radius:19px;padding:0;box-shadow:0 18px 70px #23282028;overscroll-behavior:contain}
+dialog::backdrop {background:#1b231f59}dialog[open] {display:flex;flex-direction:column}dialog.wide {width:min(900px,94vw)}dialog.medium {width:min(640px,94vw)}
+.dhead,.dfoot {flex:none;padding:17px var(--pad);border-bottom:1px solid var(--rule)}.dhead .icon-btn {margin-right:-6px}.dfoot {border:0;border-top:1px solid var(--rule);display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}.dfoot small {margin-right:auto}
+.scroll {overflow:auto;padding:22px var(--pad);min-height:0;overscroll-behavior:contain}.scroll>p {color:var(--body)}.scroll .stack+.stack {margin-top:22px}
+.form-grid,.cols {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.full {grid-column:1/-1}.field {display:grid;gap:6px;font-size:13px;color:var(--body);min-width:0;align-content:start}
+.field input,.field select,.field textarea {border:1px solid #dbded8;border-radius:9px;font-size:14px;width:100%;min-height:40px;color:var(--ink);background:white;padding:8px 11px}.field textarea {resize:vertical}.field :disabled {background:#f3f3ef}
+input[type=checkbox] {width:16px;height:16px;flex-shrink:0;accent-color:#cb570b;cursor:pointer;margin:0}
+.note {padding:12px 15px;background:var(--soft);font-size:13px;border-radius:10px;color:var(--body)}.notice {background:#fff4e9;color:#90420d}.box {border:1px solid var(--rule);padding:16px;border-radius:13px;min-width:0}
+.option {width:100%;justify-content:flex-start;text-align:left;gap:10px;padding:9px 12px;font-size:13px;border-radius:8px}.option .ico:last-child {margin-left:auto}.choices {max-height:190px;overflow:auto;border:1px solid var(--rule);padding:5px;border-radius:10px}.choices .note {background:white}
+#drawer {width:min(710px,100%);height:100%;max-height:100dvh;margin:0 0 0 auto;border-radius:0;--pad:28px}
+#drawer .dhead {border-bottom:0;padding-bottom:8px;align-items:flex-start}#drawer .tabs {flex:none;margin-top:8px}#drawer .dfoot {justify-content:space-between}#drawerBody {flex:1;padding-top:18px}
+.section-title {margin:24px 0 13px}.section-title:first-child {margin-top:0}.record {padding:13px 0}.record p {font-size:13px;margin-top:4px}
+.bubble {width:fit-content;max-width:84%;margin-bottom:16px}.bubble.me {margin-left:auto;text-align:right}.bubble p {text-align:left;margin-top:3px;background:var(--soft);padding:10px 13px;border-radius:12px}.me p {background:var(--peach)}.bubble img,.bubble audio {display:block;max-width:100%;max-height:280px;margin-top:6px;border-radius:8px}
+#triageList .box {margin-top:14px}.check {display:flex;align-items:center;gap:9px;cursor:pointer;font-size:13px}.triage-bar {padding:10px var(--pad);border-bottom:1px solid var(--rule);flex-wrap:wrap}
+.switch {justify-content:space-between}.switch input {appearance:none;position:relative;width:35px;height:21px;border-radius:14px;background:#ced1cb}.switch input:before {content:"";position:absolute;left:3px;top:3px;background:white;width:15px;height:15px;border-radius:50%}.switch input:checked {background:#df610d}.switch input:checked:before {left:17px}
+.scope {display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0 20px}.scope .check {padding:12px;background:var(--soft);border-radius:10px}
+.cloud-box {display:flex;flex-direction:column;gap:14px}.cloud-box .cluster {margin-top:auto}.cloud-links {font-size:12px;display:flex;gap:14px;flex-wrap:wrap}.cloud-links:empty {display:none}
+#toast {position:fixed;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:20;color:white;background:#272d29;box-shadow:0 6px 22px #161f171f;border-radius:11px;padding:12px 19px;pointer-events:none;width:max-content;max-width:min(90vw,520px);font-size:14px}
+@media(max-width:1130px){
+  .wrap {width:94%}.workspace {gap:16px;grid-template-columns:minmax(0,1fr) 296px}:root {--pad:19px}.tabs {gap:18px}.task {grid-template-columns:77px minmax(0,1fr);gap:12px}.side {padding:18px}.top {gap:30px}.tools {gap:8px}.car {width:22%}.customer-grid {gap:12px}
+}
+@media(max-width:940px){
+  .wrap {width:92%}.car {display:none}.workspace {display:block}.metric {padding-left:4%}aside {margin-top:16px}.desktop-due {display:none}#mobileDue {display:flex;padding:12px 16px;margin-bottom:14px;gap:8px;font-size:13px;justify-content:flex-start;width:100%;text-align:left}#mobileDue .grow {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--muted)}
+  #reminders {grid-template-columns:1fr 1fr;column-gap:32px}.top {gap:22px}.tools .sync-copy {display:none}.tools .btn {padding:0;width:36px}.brand {font-size:16px;gap:8px}.tabs {gap:20px}
+  .column-head {display:none}.customer-grid:not(.column-head) {grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}.identity {grid-column:1/3}.row-tools {grid-area:1/3}.next-step {grid-column:1/-1}.table-label {display:block;font-size:12px;color:var(--muted);margin-bottom:3px}.customer-grid .next-step small {display:inline;margin-left:6px}
+}
+@media(max-width:760px){
+  header {position:static}.brand {justify-self:start}.top {height:auto;display:grid;grid-template-columns:1fr auto;gap:0;padding-top:13px}.tools {gap:6px}nav {grid-row:2;grid-column:1/-1;margin-top:5px;gap:28px;height:44px}nav button {font-size:14px}.logo {width:30px;height:30px}#runBtn {font-size:12px;gap:5px}.tools .btn {border-color:transparent}.tools .icon-btn {width:32px}
+  .cols,.scope {grid-template-columns:1fr}.scope {gap:6px}.scope .check {padding:9px 12px}.triage-bar .sm {padding-inline:9px}
+  main {padding-top:22px}.page-head {margin-bottom:15px}h1 {font-size:24px}.metric {padding-left:3%}.metric-label {font-size:13px;gap:5px}.metric strong {font-size:29px}#summary {padding:17px 2px;min-height:auto;margin-bottom:14px}
+}
+@media(max-width:580px){
+  :root {--pad:15px;--radius:14px}.wrap {width:calc(100% - 28px)}.page-head>.row {flex-direction:column;align-items:flex-start;gap:5px}.date {font-size:12px;border:0;padding:0;margin:0}.primary {padding-inline:13px;min-height:39px;font-size:13px}
+  .metric {align-items:center;padding:0;gap:7px}.metric-label {font-size:12px}.metric-label .ico,.metric small {display:none}.metric strong {margin:0;font-size:26px}
+  h2 {font-size:16px}.panel-title {padding-top:16px}.search {height:34px;width:56%;padding:0 8px;gap:5px}.search input {font-size:12px}.tabs {gap:19px}.tabs button {min-height:47px;font-size:13px}
+  #viewTabs {margin-top:7px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:2px 10px 10px}
+  #viewTabs button {font-size:12px;min-height:34px;gap:4px;border-radius:8px}
+  #viewTabs button[aria-current] {color:var(--orange);background:var(--peach)}
+  #viewTabs button[aria-current]:after {display:none}
+  #viewTabs .count {font-size:11px}
+  .task-foot .link,.due-actions .link,.row-tools .link {min-height:34px}.row-tools .link {width:26px}
+  .task {display:block;padding:17px var(--pad) 12px}.when {display:flex;align-items:center;gap:9px;padding:0;margin-bottom:8px;flex-wrap:wrap}.time,.time.clock {font-size:14px}.priority {margin:0;font-size:11.5px}.task-id {gap:6px}.task-head {gap:6px}.task-head .sm {min-height:32px;padding:0 9px}.task-action {margin-top:5px;font-size:14px}.script {font-size:13px;padding:10px 11px}.script>.ico {display:none}.task-foot .cluster {gap:12px}.tag {padding:2px 6px;font-size:11px}.task-foot .link {font-size:12px}
+  #reminders {display:grid;grid-template-columns:1fr}.form-grid {gap:12px}.field {font-size:12.5px}.field input,.field select,.field textarea {font-size:14px;padding:8px}.dhead,.dfoot {padding-block:12px}.scroll {padding-block:16px}#drawer {--pad:16px}#drawer .tabs {gap:17px}#drawer .dfoot {gap:6px}.dfoot {padding-bottom:max(14px,env(safe-area-inset-bottom))}.dfoot small {width:100%}.box {padding:13px}.triage-bar {gap:8px}.triage-bar .cluster {gap:6px}.customer-grid:not(.column-head) {grid-template-columns:1fr 1fr}.row-tools {grid-area:1/2}.identity {grid-column:1}.last-contact {grid-column:1/-1}.last-contact>* {display:inline!important;margin-right:5px}.last-contact .table-label {margin-right:8px}
+}
+@media(max-width:400px){
+  #demoFlag {font-size:10px;padding:2px 5px;white-space:nowrap}#runBtn {padding-inline:4px}#runBtn .ico {display:none}.brand {font-size:15px}.tools {gap:4px}.tabs {gap:16px}.task-foot .cluster {gap:9px}.row-tools {gap:4px}.row-tools .btn {padding:0 7px}.form-grid {grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap row top">
+    <button class="brand row" data-view="today" aria-label="小米汽车工作台">
+      <svg viewBox="0 0 40 40" class="logo" aria-hidden="true"><path fill="#ff6900" d="M20 0C4 0 0 4 0 20s4 20 20 20 20-4 20-20S36 0 20 0"/><path fill="white" d="M8 12.6h11.1c3 0 5 1.9 5 5.1v10h-3.5v-9.4c0-1.6-.9-2.4-2.5-2.4h-6.6v11.8H8zm6.3 5.9h3.5v9.2h-3.5zm13.1-5.9H31v15.1h-3.6z"/></svg>小米汽车
+    </button>
+    <nav aria-label="主导航">
+      <button id="navWork" data-view="today" aria-current="page">工作台</button>
+      <button id="navPeople" data-view="customers">客户库</button>
+      <button data-act="triage">待分类 <span class="counter peach" id="pendingCount" hidden></span></button>
+    </nav>
+    <div class="row tools">
+      <button id="demoFlag" class="tag demo" data-act="demo" hidden title="清除演示数据">演示数据</button>
+      <button id="runBtn" class="ghost" data-act="status" title="查看运行状态与演示数据"><i class="dot" id="runDot"></i><span id="runLabel">运行状态</span><i data-icon="down"></i></button>
+      <button id="wxSyncBtn" class="btn" data-act="wechatSync" aria-label="同步微信" title="通过 weflow-cli 从本机微信增量采集私聊、语音与朋友圈"><i data-icon="refresh"></i><span class="sync-copy">同步微信</span></button>
+      <button id="refreshBtn" class="btn" data-act="inbox" aria-label="导入收件箱" title="导入 CRM 收件箱中的授权导出文件"><span class="sync-copy">收件箱</span></button>
+      <button class="icon-btn" data-act="cloud" title="同步设置 · 飞书与 Notion" aria-label="同步设置"><i data-icon="settings"></i></button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="spread page-head">
+    <div class="row"><h1 id="pageTitle">今日工作台</h1><span class="date" id="date"></span></div>
+    <button class="btn primary" data-act="new"><i data-icon="plus"></i>新建任务</button>
+  </div>
+  <button id="attention" data-act="status" hidden></button>
+  <div id="coverageWarning" role="status" hidden><i data-icon="alert"></i><span>本次仅同步了部分来源，数据可能不完整。</span><button class="link" data-act="dismissCoverage" aria-label="关闭同步范围提示"><i data-icon="close"></i></button></div>
+  <section id="summary" class="panel" aria-label="今日概览">
+    <button class="metric" data-view="today"><span class="metric-label"><i data-icon="calendar"></i>今日待跟进</span><span><strong class="num" id="k-today">–</strong><small>项</small></span></button>
+    <button class="metric" data-view="overdue"><span class="metric-label"><i data-icon="clock"></i>已逾期</span><span><strong class="num" id="k-overdue">–</strong><small>项</small></span></button>
+    <button class="metric" data-view="high_intent" title="S / A 级客户"><span class="metric-label"><i data-icon="gem"></i>高意向客户</span><span><strong class="num" id="k-high_intent">–</strong><small>位</small></span></button>
+    <button class="metric" data-view="upcoming_test_drive"><span class="metric-label"><i data-icon="wheel"></i>即将试驾</span><span><strong class="num" id="k-upcoming_test_drive">–</strong><small>位</small></span></button>
+    <!-- Local vector illustration, side elevation -->
+    <svg class="car" viewBox="0 0 350 106" aria-hidden="true">
+      <defs>
+        <g id="rim">
+          <circle r="19.8" fill="#353a3a"/><circle r="15.3" fill="#818885"/><circle r="14.2" fill="#292f31"/><circle r="10.8" fill="#525a5a"/>
+          <path d="M-9 -7Q-15 0-10 7L-7 5V-5Z" fill="#da733d"/>
+          <g id="spoke" fill="#c6ccc9"><path d="M-2 -2L-4 -14L-2 -14L0 -5L3 -14H4L2 -2Z"/></g>
+          <use href="#spoke" transform="rotate(60)"/><use href="#spoke" transform="rotate(120)"/><use href="#spoke" transform="rotate(180)"/><use href="#spoke" transform="rotate(240)"/><use href="#spoke" transform="rotate(300)"/>
+          <circle r="4.2" fill="#8e9997"/><circle r="2.8" fill="#353b3b"/>
+        </g>
+      </defs>
+      <ellipse cx="177" cy="93.5" rx="157" ry="4.2" fill="#e9eae6"/><ellipse cx="174" cy="92" rx="124" ry="2.6" fill="#d0d3d0"/>
+      <path d="M17 79L16 68Q17 58 38 53Q52 47 99 42L145 20Q173 9 224 18Q246 22 285 39L320 43L324 47L323 56L330 66L328 77L302 82H51Z" fill="#c0c9ca" stroke="#939f9f" stroke-width=".9"/>
+      <path d="M22 59Q55 45 105 43L158 23L224 19Q253 27 287 41L316 44L262 46Q206 56 120 50L68 47Z" fill="#e7eceb"/>
+      <path d="M97 43L144 21Q176 7 229 20L286 40L252 40L158 45Z" fill="#343d40"/>
+      <path d="M111 42L147 22Q177 12 200 17L190 42Z" fill="#687476"/><path d="M151 22Q177 14 197 18L155 42L123 42Z" fill="#849193"/>
+      <path d="M205 18Q229 18 266 38L201 41Z" fill="#697578"/><path d="M207 20L231 24L213 40L202 41Z" fill="#899695"/>
+      <path d="M114 45Q155 48 246 41L298 40Q259 45 244 52L142 53Z" fill="#f9fbfa"/>
+      <path d="M15 79L32 70L122 74Q192 74 258 58L310 59L329 65L328 76L304 83H42Z" fill="#939fa0"/>
+      <path d="M94 80L224 75L251 67L244 81Z" fill="#616d70"/><path d="M13 80L47 76V83L15 82ZM93 82H251V85H94ZM302 78L330 72L328 79L301 83Z" fill="#364143"/>
+      <path d="M46 81Q43 50 70 50Q95 51 95 83M248 83Q246 49 274 49Q300 49 300 82" fill="#303638" stroke="#aab5b6" stroke-width="2"/>
+      <use href="#rim" x="70" y="73"/><use href="#rim" x="274" y="73"/>
+      <path d="M18 64L28 57L48 54L40 61Z" fill="#596568"/><path d="M21 62L41 57L37 60Z" fill="white"/><path d="M17 70L33 66L28 76L17 77Z" fill="#414a4b"/><path d="M296 48L325 46L323 52H306Z" fill="#a64c3f"/><path d="M305 49L324 48" stroke="#ff9b76"/>
+      <g fill="none" stroke="#7d898b" stroke-width=".85"><path d="M129 42Q119 50 126 76L228 73L250 49L244 42M197 44L194 74M182 49h8M233 47h8"/></g>
+      <path d="M131 44L125 38Q131 33 140 39L138 43Z" fill="#3b4548"/><path d="M126 38Q132 33 140 39Z" fill="#afbcbd"/>
+    </svg>
+  </section>
+  <div class="workspace" id="workspace">
+    <button id="mobileDue" class="panel" data-act="dueList"></button>
+    <section class="panel" aria-labelledby="listTitle">
+      <div class="panel-title spread"><h2 id="listTitle">跟进任务</h2><label class="search"><i data-icon="search"></i><input type="search" id="searchInput" aria-label="搜索当前列表" placeholder="搜索客户、备注、车型" autocomplete="off"></label></div>
+      <div class="tabs" id="viewTabs" aria-label="列表筛选"></div>
+      <div id="contentArea" aria-live="polite"></div>
+    </section>
+    <aside>
+      <section class="panel side desktop-due"><div class="spread"><h2 class="row"><i data-icon="flag"></i>待履行承诺 <span id="dueCount" class="counter">–</span></h2><button class="link" data-act="dueList">全部<i data-icon="right"></i></button></div><div id="duePreview"></div></section>
+      <section class="panel side"><h2>客户提醒</h2><div id="reminders"></div></section>
+      <div class="small spread last-sync"><span id="syncMeta">正在读取同步状态</span><button class="link" data-act="status">运行状态<i data-icon="right"></i></button></div>
+    </aside>
+  </div>
+</main>
+<dialog id="drawer" aria-labelledby="drName">
+  <div class="dhead spread"><div class="stack" style="gap:6px"><div class="cluster" id="drName"></div><div class="small" id="drSub"></div></div><button class="icon-btn" data-close aria-label="关闭客户详情"><i data-icon="close"></i></button></div>
+  <div class="tabs" id="drawerTabs"></div>
+  <div id="drawerBody" class="scroll"></div>
+  <div class="dfoot" id="drawerFoot"></div>
+</dialog>
+<dialog id="cloudModal" class="wide" aria-labelledby="cloudTitle">
+  <div class="spread dhead"><h2 id="cloudTitle">云端同步设置</h2><button class="icon-btn" data-close aria-label="关闭"><i data-icon="close"></i></button></div>
+  <div class="scroll">
+    <div class="spread"><h3>额外同步范围</h3><small>默认全部关闭</small></div>
+    <div class="scope">
+      <label class="check switch"><span>聊天原文 <small>仅 Notion</small></span><input id="cfg_cloud_include_raw" type="checkbox"></label>
+      <label class="check switch">客户画像<input id="cfg_cloud_include_persona" type="checkbox"></label>
+      <label class="check switch">微信 ID（wxid）<input id="cfg_cloud_include_wxid" type="checkbox"></label>
+    </div>
+    <p class="small" id="cloudScopeNote">开启后，Notion 新旧客户页会刷新「CRM 自动更新」专属段落。原文含最近 12 条消息和 5 条朋友圈。个人笔记请另起段落。关闭不等于清除历史副本。</p>
+    <div class="cols">
+      <section class="cloud-box box" data-provider="feishu">
+        <div class="spread"><h3>飞书多维表格</h3><span class="tag" id="fsStatusTag"></span></div>
+        <label class="field">自建应用 App ID<input id="cfg_feishu_app_id" placeholder="cli_…" autocomplete="off"></label>
+        <label class="field">App Secret<input id="cfg_feishu_app_secret" type="password" autocomplete="new-password"><small>应用需开通 bitable:app 读写权限。</small></label>
+        <label class="field">目标多维表格链接或 AppToken<input id="cfg_feishu_app_token" placeholder="留空时建表将新建多维表格" autocomplete="off"></label>
+        <label class="check switch">归档或修改档案后自动推送<input id="cfg_feishu_auto_push" type="checkbox"></label>
+        <div class="cluster"><button class="btn sm" data-cloud="init">自动建表</button><button class="btn sm dark" data-cloud="sync">增量推送</button></div>
+        <div id="fsLinks" class="cloud-links"></div>
+      </section>
+      <section class="cloud-box box" data-provider="notion">
+        <div class="spread"><h3>Notion 数据库</h3><span class="tag" id="ntStatusTag"></span></div>
+        <label class="field">Internal Integration Token<input id="cfg_notion_token" type="password" autocomplete="new-password" placeholder="ntn_… 或 secret_…"></label>
+        <label class="field">父页面链接或 Page ID<input id="cfg_notion_parent_page_id" placeholder="粘贴 Notion 父页面链接" autocomplete="off"><small>请先在父页面的 Connections 中为集成授权。</small></label>
+        <label class="check switch">归档或修改档案后自动推送<input id="cfg_notion_auto_push" type="checkbox"></label>
+        <div class="cluster"><button class="btn sm" data-cloud="init">自动建库</button><button class="btn sm dark" data-cloud="sync">增量推送</button><button class="btn sm" data-cloud="full">全量刷新</button></div>
+        <div id="ntLinks" class="cloud-links"></div>
+      </section>
+    </div>
+  </div>
+  <div class="dfoot"><small>建表和推送前会保存当前设置。全量刷新也遵循所选范围。</small><button class="btn primary" data-act="saveCloud">保存设置</button></div>
+</dialog>
+<dialog id="triageModal" class="wide" aria-labelledby="triageTitle">
+  <div class="dhead spread"><h2 id="triageTitle">待分类联系人</h2><button class="icon-btn" data-close aria-label="关闭"><i data-icon="close"></i></button></div>
+  <div class="spread triage-bar"><label class="check"><input type="checkbox" id="triageSelectAll"><span id="selection">全选本页</span></label><div class="cluster" id="batch"></div></div>
+  <div class="scroll" id="triageList"></div>
+</dialog>
+<dialog id="taskModal" aria-labelledby="taskTitle"></dialog>
+<dialog id="statusModal" aria-labelledby="statusTitle"></dialog>
+<dialog id="dueModal" class="medium" aria-labelledby="dueTitle"></dialog>
+<dialog id="confirmModal" aria-labelledby="confirmTitle"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const $$ = selector => [...document.querySelectorAll(selector)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const paths = {
+  plus:'M12 5v14M5 12h14',close:'M6 6l12 12M6 18 18 6',check:'M4 12l5 5L20 6',down:'m6 9 6 6 6-6',right:'m9 6 6 6-6 6',
+  search:'M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM16 16l5 5',
+  refresh:'M20 10a8.2 8.2 0 0 0-14-4L3 9m0-5v5h5M4 14a8.2 8.2 0 0 0 14 4l3-3m0 5v-5h-5',
+  settings:'M4 7h6m4 0h6M4 17h10m4 0h2M14 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
+  calendar:'M6 5h12q2 0 2 2v12q0 2-2 2H6q-2 0-2-2V7q0-2 2-2ZM8 3v4m8-4v4M4 10h16M8 15l2.5 2.5 5-5',
+  clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2',gem:'M3 9l4-5h10l4 5-9 11ZM3 9h18M9 9l3-5 3 5-3 11Z',
+  wheel:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM3 10q9-4 18 0M3 12q7 0 8 9m10-9q-7 0-8 9M13.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0Z',
+  flag:'M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0',message:'M20.8 11.4A8.8 8.3 0 0 1 8 19l-5 1 1.3-4.6A8.8 8.3 0 1 1 20.8 11.4ZM8.5 11.5h.1m3.4 0h.1m3.4 0h.1',
+  user:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 20v-1a8.5 6 0 0 1 16 0v1',users:'M13 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0ZM2.5 20v-1a7 5 0 0 1 14 0v1M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5q4 1 4 5',
+  inbox:'M3 13l3-9h12l3 9v7H3ZM3 13h5l2 3h4l2-3h5',copy:'M11 8h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9q0 2 2 2',
+  undo:'M4 5v6h6M4 11a8.5 8.5 0 1 1 2 7',lock:'M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2ZM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
+  alert:'M12 3 2 20h20ZM12 9v4m0 3v.2',pause:'M8 5v14m8-14v14',cloud:'M6 18a4 4 0 0 1-.5-8 6.5 6.5 0 0 1 12.8-.6A4.4 4.4 0 0 1 18 18Z',
+};
+const icon = name => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
+$$('[data-icon]').forEach(el => el.outerHTML = icon(el.dataset.icon));
+const tag = (text, cls='') => text ? `<span class="tag ${cls}">${esc(text)}</span>` : '';
+const enabled = value => value === true || value === 1 || value === '1';
+const demoTag = c => enabled(c.is_demo) || /^(?:wxid[_-])?_?demo[_-]/i.test(c.wxid || '') ? tag('演示','demo') : '';
+const nameOf = c => c.customer_name || c.wx_remark || c.wx_nickname || c.customer_code || c.wxid || '未命名客户';
+const person = c => `<button class="person" data-customer="${esc(c.wxid)}">${esc(nameOf(c))}</button>`;
+const level = c => c.intent_level ? tag(`${c.intent_level} 级`,['S','A'].includes(c.intent_level)?'peach':'') : '';
+const reply = c => tag(c.awaiting_reply_status,c.awaiting_reply_status==='我方待回'?'rose':'');
+const personaTags = c => (c.persona_tags || '').split(/[、,，;；/]+/).map(s => s.trim()).filter(Boolean).map(s => tag(s)).join(' ');
+const pad = n => String(n).padStart(2,'0');
+function day(offset=0) {
+  const d = new Date(); d.setDate(d.getDate()+offset);
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+}
+function shortDate(s) {
+  if (!s) return '未定日期';
+  if (s === day()) return '今天';
+  if (s === day(1)) return '明天';
+  if (s === day(-1)) return '昨天';
+  return s.startsWith(day().slice(0,5)) ? s.slice(5).replace('-','/') : s;
+}
+function empty(title,help='',actions='',symbol='inbox',compact=false) {
+  return `<div class="empty ${compact?'compact':''}"><span>${icon(symbol)}</span><b>${esc(title)}</b>${help?`<p>${esc(help)}</p>`:''}${actions}</div>`;
+}
+function topDialog() { return dialogs.filter(d=>d.open).at(-1); }
+const dialogs = [];
+function show(id) {
+  const d=$(id);
+  if (!d.open) {
+    dialogs.push(d);
+    d.addEventListener('close',()=>dialogs.splice(dialogs.indexOf(d),1),{once:true});
+    d.showModal();
+  }
+}
+function dhead(id,title) {
+  return `<div class="spread dhead"><h2 id="${id}Title">${esc(title)}</h2><button class="icon-btn" data-close aria-label="关闭">${icon('close')}</button></div>`;
+}
+const toastEl=$('toast');
+let toastTimer;
+function toast(message) {
+  const el=toastEl; (topDialog() || document.body).append(el);
+  el.textContent=message; el.hidden=false; clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.hidden=true,3800);
+}
+function ask(title,message,confirm='确认',danger=false) {
+  const d=$('confirmModal'); d.returnValue='';
+  d.innerHTML=dhead('confirm',title)+`<div class="scroll"><p class="pre">${esc(message)}</p></div><form method="dialog" class="dfoot"><button class="btn" value="no" autofocus>返回</button><button class="btn ${danger?'danger':'dark'}" value="yes">${esc(confirm)}</button></form>`;
+  show(d.id);
+  return new Promise(resolve=>d.addEventListener('close',()=>resolve(d.returnValue==='yes'),{once:true}));
+}
+async function api(url,method='GET',body) {
+  const res=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const data=await res.json().catch(()=>{throw new Error(`无法读取响应（${res.status}）`)});
+  if(!res.ok || data.success===false) throw new Error(data.error || data.hint || `请求失败（${res.status}）`);
+  return data;
+}
+async function copy(text,message) {
+  try { await navigator.clipboard.writeText(text); toast(message); }
+  catch { toast('无法访问剪贴板，请手动复制：'+text); }
+}
+const taskViews={today:'今日待办',overdue:'已逾期',paused:'暂缓',completed:'已完成',cancelled:'已取消',all_tasks:'全部任务'};
+const customerViews={customers:'全部客户',high_intent:'高意向',upcoming_test_drive:'即将试驾',stale_7d:'7 天未联系',awaiting_customer:'等待客户回复',excluded:'已排除'};
+
+let currentView='today', overview=null, rows=[], detail=null, partialCoverage=false;
+let overviewSeq=0, viewSeq=0, searchTimer, pollTimer;
+function renderTabs() {
+  const work=currentView in taskViews;
+  $('workspace').classList.toggle('people',!work); $('summary').hidden=!work;
+  $(work?'navWork':'navPeople').setAttribute('aria-current','page');
+  $(work?'navPeople':'navWork').removeAttribute('aria-current');
+  $('pageTitle').textContent=work?'今日工作台':'客户库';
+  $('date').textContent=work ? new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'}).replace('星期','  星期') : `已确认 ${overview?.counts?.customers ?? '–'} 位客户`;
+  $('listTitle').textContent=work?'跟进任务':'客户档案';
+  const counts=overview?.counts || {};
+  $('viewTabs').innerHTML=Object.entries(work?taskViews:customerViews).map(([key,label])=>`<button data-view="${key}" ${key===currentView?'aria-current="page"':''}>${label}${counts[key]!=null?`<span class="count num">${esc(counts[key])}</span>`:''}</button>`).join('');
+  const tabs=$('viewTabs'), chosen=tabs.querySelector('[aria-current]');
+  if(chosen && (chosen.offsetLeft<tabs.scrollLeft || chosen.offsetLeft+chosen.offsetWidth>tabs.scrollLeft+tabs.clientWidth)) tabs.scrollLeft=chosen.offsetLeft-tabs.clientWidth/2+chosen.offsetWidth/2;
+}
+function switchView(view) {
+  const changedGroup=(view in taskViews)!==(currentView in taskViews);
+  if(changedGroup) $('searchInput').value='';
+  currentView=view; renderTabs(); clearTimeout(searchTimer);
+  if(changedGroup || window.scrollY>380) window.scrollTo(0,0);
+  return loadItems();
+}
+const statusLabels={idle:'空闲',running:'运行中',partial:'部分完成',failed:'运行失败',success:'运行成功'};
+function renderOverview() {
+  const {counts:c={},workflow:w={},last_sync_at:last}=overview;
+  for(const k of ['today','overdue','high_intent','upcoming_test_drive']) $('k-'+k).textContent=c[k]??0;
+  $('k-overdue').closest('button').classList.toggle('alert',c.overdue>0);
+  $('pendingCount').textContent=c.pending??0; $('pendingCount').hidden=!c.pending;
+  $('demoFlag').hidden=!(c.demo_rows>0); $('demoFlag').title=`当前含 ${c.demo_rows||0} 条演示数据，点击清除`;
+  $('syncMeta').textContent=overview.demo_only?'独立演示 · 不连接真实服务':last && last!=='尚未同步' ? `上次导入 ${last}` : '暂未导入';
+  if(overview.demo_only) {
+    $('refreshBtn').hidden=true;
+    $('demoFlag').textContent='独立演示';
+    $('demoFlag').title='数据仅在本次演示中保存';
+    $('demoFlag').dataset.act='status';
+  }
+  if(w.source_partial && !partialCoverage) {
+    partialCoverage=true;
+    $('coverageWarning').hidden=false;
+  }
+  $('reminders').innerHTML=[['stale_7d','clock','7 天未联系'],['awaiting_customer','message','等待客户回复'],['pending','inbox','待分类联系人'],['customers','users','全部客户']].map(([key,symbol,label])=>`<button class="shortcut" ${key==='pending'?'data-act="triage"':`data-view="${key}"`}>${icon(symbol)}${label}<b class="num">${esc(c[key]??0)}</b>${icon('right')}</button>`).join('');
+  renderStatus(); renderDue(); renderTabs();
+  clearTimeout(pollTimer);
+  if(w.status==='running') pollTimer=setTimeout(async()=>{
+    await loadOverview();
+    if(overview?.workflow?.status!=='running') await loadItems();
+  },5000);
+}
+function renderStatus() {
+  const {workflow:w={},pipeline:p={},cloud={},counts={}}=overview||{};
+  const issue=['failed','partial'].includes(w.status), running=w.status==='running';
+  $('runLabel').textContent=issue||running?statusLabels[w.status]:'运行状态';
+  $('runDot').className='dot '+(issue?'err':running?'busy':w.status==='success'?'ok':'');
+  $('attention').hidden=!issue;
+  $('attention').innerHTML=issue ? `${icon('alert')}${statusLabels[w.status]} · ${esc(String(w.detail||'查看运行详情').slice(0,70))}${icon('right')}` : '';
+  if(!$('statusModal').open) return;
+  const stats=[['待归档',w.pending_archive??p.unarchived_messages],['待转写语音',w.pending_voices??p.pending_voices],['云端待推送',w.cloud_pending],['开始时间',w.started_at],['结束时间',w.finished_at]];
+  $('runInfo').innerHTML=`<div class="spread"><h3>最近一次运行</h3>${tag(statusLabels[w.status]||'暂无记录',issue?'rose':w.status==='success'?'mint':'')}</div>
+    ${w.detail?`<p class="note pre">${esc(w.detail)}</p>`:''}
+    <dl class="details">${stats.map(([key,val])=>`<div class="spread"><dt>${key}</dt><dd>${esc(val??'–')}</dd></div>`).join('')}</dl>
+    ${partialCoverage?'<div class="note notice">上次仅同步了部分来源，数据可能不完整。</div>':''}
+    <div class="spread small">${esc($('syncMeta').textContent)}</div>
+    <div class="spread"><h3>云端同步</h3><button class="link" data-act="cloud">同步设置${icon('right')}</button></div>
+    ${['feishu','notion'].map(key=>`<div class="spread small">${key==='notion'?'Notion':'飞书'}<span>${cloud[key+'_ready']?`已配置 · 待推送 ${esc(p[key+'_dirty']??'–')}`:'未配置'}</span></div>${cloud[key+'_last_error']?`<small class="danger">${esc(cloud[key+'_last_error'])}</small>`:''}`).join('')}
+    <div class="spread note"><span>演示数据 ${counts.demo_rows>0?`· ${esc(counts.demo_rows)} 条`:''}</span><button class="btn sm" data-act="demo" ${!overview?'disabled':''}>${counts.demo_rows>0?'清除演示数据':'载入演示样例'}</button></div>`;
+}
+async function loadOverview() {
+  const seq=++overviewSeq;
+  try {
+    const data=await api('/api/overview'); if(seq!==overviewSeq) return;
+    overview=data; renderOverview();
+  } catch(e) {
+    if(seq!==overviewSeq) return;
+    $('runLabel').textContent='状态未知'; $('runDot').className='dot err';
+    $('syncMeta').textContent='概览加载失败'; toast(e.message);
+  }
+}
+function refresh() { return Promise.all([loadOverview(),loadItems()]); }
+function openStatus() {
+  $('statusModal').innerHTML=dhead('status','运行状态')+`<div id="runInfo" class="stack scroll"></div><div class="dfoot"><button class="btn" data-act="refresh">${icon('refresh')}刷新状态</button></div>`;
+  show('statusModal'); renderStatus();
+}
+async function toggleDemo() {
+  if(!overview) return;
+  const clear=overview.counts.demo_rows>0;
+  if(!await ask(clear?'清除演示数据？':'载入演示样例？',clear?'将移除演示客户及其关联记录。':'演示客户与任务会出现在当前列表中，并带有“演示”标记。',clear?'清除演示数据':'载入样例',clear)) return;
+  await api('/api/demo/'+(clear?'clear':'seed'),'POST');
+  $('searchInput').value=''; $('statusModal').close();
+  await refresh(); toast(clear?'已清除演示数据':'已载入演示样例');
+}
+function noRows() {
+  if($('searchInput').value.trim()) return empty('没有找到匹配的记录','试试其他姓名、备注或车型。','<button class="btn" data-act="resetSearch">清空搜索</button>','search');
+  const c=overview?.counts || {};
+  const demo=overview && !c.customers && !c.demo_rows ? '<button class="text-btn" data-act="demo">载入演示样例</button>' : '';
+  if(currentView==='today' && c.overdue>0) return empty('今天暂无新待办',`还有 ${c.overdue} 项逾期任务，建议先补上。`,'<button class="btn" data-view="overdue">查看已逾期</button>','clock');
+  if(['today','all_tasks'].includes(currentView)) return empty(currentView==='today'?'今天的待办已清空':'暂无跟进任务',c.customers?'可以为下一次回访安排一个提醒。':'从客户档案安排跟进，或先试用演示样例。',`<button class="btn" data-act="new">${icon('plus')}新建任务</button>${demo}`,'calendar');
+  if(currentView==='customers') return empty('还没有已确认的客户','到待分类列表确认客户后，就能在这里管理档案。','<button class="btn" data-act="triage">查看待分类</button>'+demo,'users');
+  const message={overdue:'没有逾期任务',paused:'没有暂缓的任务',completed:'暂无已完成任务',cancelled:'没有已取消的任务',excluded:'暂无已排除的联系人'};
+  return empty(message[currentView]||'暂无符合条件的客户','', '',currentView==='overdue'?'check':'inbox');
+}
+async function loadItems() {
+  const seq=++viewSeq, area=$('contentArea'), view=currentView, q=$('searchInput').value.trim();
+  area.setAttribute('aria-busy','true');
+  try {
+    const data=await api(`/api/views/${view}?q=${encodeURIComponent(q)}`);
+    if(seq!==viewSeq) return;
+    rows=data.items;
+    if(view==='today') rows.sort((a,b)=>priorityIndex(a)-priorityIndex(b));
+    area.innerHTML=!rows.length ? noRows() : view in taskViews ? rows.map(taskRow).join('') : customerTable();
+  } catch(e) {
+    if(seq===viewSeq) area.innerHTML=empty('列表加载失败',e.message,'<button class="btn" data-act="refresh">重新加载</button>','alert');
+  } finally {if(seq===viewSeq) area.removeAttribute('aria-busy');}
+}
+$('searchInput').addEventListener('input',()=>{
+  clearTimeout(searchTimer); ++viewSeq; searchTimer=setTimeout(loadItems,230);
+});
+// Wire values retain the server's priority enum; the UI uses a single, consistent dot.
+const priorities=['\u{1f534} 高','\u{1f7e1} 中','\u{1f7e2} 低'];
+const priorityIndex = t => /高/.test(t.priority)?0:/低/.test(t.priority)?2:1;
+function priority(t) {
+  const i=priorityIndex(t);
+  return `<span class="priority"><i class="dot ${['err','busy','ok'][i]}"></i>${['高','中','低'][i]}优先级</span>`;
+}
+function taskTime(t) {
+  const date=t.followup_date, label=(t.followup_time_label||'').trim();
+  const today=date===day(), late=t.status==='待处理' && date && date<day();
+  // Relative day names in saved suggestions can be stale; trust the actual scheduled date.
+  const time=label===date?'':label.replace(/^(今天|今日|明天|明日|后天|昨天|昨日)\s*/,'');
+  const main=today ? time || '今天' : shortDate(date);
+  const sub=!today && time!==main ? time : '';
+  return `<div class="time ${late?'danger':''} ${/^\d{1,2}:\d{2}$/.test(main)?'num clock':''}" title="${esc(date)}">${esc(main)}</div>${sub?`<small>${esc(sub)}</small>`:''}`;
+}
+function infoList(pairs) {
+  return pairs.filter(([,v])=>v).map(([k,v])=>`<div class="row"><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+}
+function taskRow(t,i) {
+  const done=t.status==='已完成',paused=t.status==='暂缓',cancelled=t.status==='已取消',closed=done||cancelled;
+  const status=paused||closed ? tag(t.status,paused?'peach':done?'mint':'') : '';
+  const source=({manual:'手动创建',ai:'AI 建议',rule:'规则生成'})[t.source]||'跟进任务';
+  const locked=enabled(t.is_locked)?`<span class="small row" title="已锁定">${icon('lock')}已锁定</span>`:'';
+  const model=[t.intent_model,t.intent_color].filter(Boolean).join(' · ');
+  return `<article class="task ${closed?'closed':''}" data-row="${i}">
+    <div class="when">${taskTime(t)}${priority(t)}${status}</div>
+    <div class="task-main"><div class="spread task-head"><div class="cluster task-id">${person(t)}${demoTag(t)}${level(t)}<span class="model">${esc(model)}</span>${reply(t)}</div>
+      ${closed||paused?`<button class="btn sm" data-status="待处理">${icon('undo')}${done?'重新打开':'恢复'}</button>`:`<button class="btn sm dark" data-status="已完成">${icon('check')}完成</button>`}</div>
+      <h3 class="task-action">${esc(t.suggested_action||'联系客户')}</h3>
+      ${t.suggested_script?`<div class="script">${icon('message')}<div class="pre grow">${esc(t.suggested_script)}</div><button class="link" data-act="copy" title="复制话术" aria-label="复制话术">${icon('copy')}复制</button></div>`:''}
+      <div class="spread task-foot"><div class="cluster"><button class="link" data-expand="task-${i}" aria-expanded="false">跟进详情${icon('down')}</button><button class="link" data-customer="${esc(t.wxid)}" data-tab="persona">客户画像</button></div>
+      <div class="cluster">${paused?'<button class="link" data-status="已完成">完成</button>':''}${!closed?`<button class="link" data-act="reschedule">改期</button>${!paused?'<button class="link" data-status="暂缓">暂缓</button>':''}`:''}</div></div>
+      <div id="task-${i}" hidden><dl class="details">
+        <div class="cluster">${tag(source)}${locked}${tag(t.status)}<span class="small">${esc(t.followup_date)}</span>${personaTags(t)}</div>
+        ${infoList([['客户编号',t.customer_code],['建议可信度',t.advice_confidence],['微信备注',t.wx_remark],['跟进依据',t.trigger_reason],['沟通偏好',t.comm_habits],['兴趣爱好',t.hobbies_interests]])}
+        <div class="spread"><button class="text-btn" data-customer="${esc(t.wxid)}">查看档案与聊天</button>${closed?'':'<button class="link danger" data-status="已取消">取消任务</button>'}</div>
+      </dl></div>
+    </div></article>`;
+}
+function customerTable() {
+  const heading=['客户 / 意向等级','车型 / 预算','阶段 / 试驾','最后联系','下一步建议',''];
+  return `<div class="customer-grid column-head">${heading.map(s=>`<span>${s}</span>`).join('')}</div>`+rows.map((c,i)=>{
+    const excluded=currentView==='excluded',remark=[c.wx_remark,c.wx_nickname].find(s=>s && s!==nameOf(c));
+    return `<article class="person-row" data-row="${i}"><div class="customer-grid">
+      <div class="identity"><div class="cluster">${person(c)}${demoTag(c)}${excluded?tag(c.role==='colleague'?'同事':'非客户'):level(c)}</div><small>${esc([c.customer_code,remark].filter(Boolean).join(' · '))}</small></div>
+      <div><span class="table-label">意向车型</span>${esc(c.intent_model||'待确认')}<small>${esc([c.intent_color,c.budget_range].filter(Boolean).join(' · '))}</small></div>
+      <div><span class="table-label">销售阶段</span>${esc(c.sales_stage||'–')}<small>${esc([c.test_drive_status,c.scheduled_test_drive_at].filter(Boolean).join(' · '))}</small></div>
+      <div class="last-contact"><span class="table-label">最后联系</span><span>${esc(c.last_contact_at||'–')}</span><small>${reply(c)}</small></div>
+      <div class="next-step"><span class="table-label">下一步建议</span>${esc(c.ai_suggestion||'暂无建议')}<small>${esc(c.next_followup_label||c.next_followup_at||'')}</small></div>
+      <div class="row row-tools">${excluded?'<button class="btn sm" data-role="customer">恢复为客户</button>':'<button class="btn sm" data-act="newForRow">新建任务</button>'}<button class="link" data-expand="person-${i}" title="更多资料与分类" aria-label="更多资料与分类" aria-expanded="false">${icon('down')}</button></div>
+    </div><dl class="details" id="person-${i}" hidden>
+      ${infoList([['置换',c.is_trade_in||'待确认'],['贷款',c.needs_loan||'待确认'],['关注竞品',c.competitors],['主要顾虑',c.main_concerns]])}
+      <div class="cluster">${personaTags(c)}</div>
+      <div class="spread"><button class="text-btn" data-customer="${esc(c.wxid)}">查看客户详情</button>${excluded?'':'<div class="cluster"><button class="btn sm" data-role="colleague">标为同事</button><button class="btn sm danger" data-role="ignored">排除非客户</button></div>'}</div>
+    </dl></article>`;
+  }).join('');
+}
+// Manual tasks and rescheduling
+let selectedCustomer, editingTask, lookupSeq=0, lookupRows=[], lookupTimer;
+function taskDialog(customer=null,task=null) {
+  selectedCustomer=customer; editingTask=task; ++lookupSeq; clearTimeout(lookupTimer);
+  const date=task?.followup_date||day();
+  $('taskModal').innerHTML=dhead('task',task?(task.status==='暂缓'?'改期并恢复待办':'更改跟进日期'):'新建跟进任务')+`
+    <form id="taskForm" class="scroll stack">
+      <div id="taskWho"></div>
+      ${task?`<div class="note">${esc(task.suggested_action)}</div>`:`<label class="field">跟进事项<input name="suggested_action" required placeholder="例如：确认周末试驾时间" autocomplete="off"></label>`}
+      <div class="form-grid">
+        <label class="field">跟进日期<input type="date" required id="taskDate" name="followup_date" value="${esc(date)}"></label>
+        <label class="field">时间说明（选填）<input name="followup_time_label" id="taskTime" placeholder="例如 14:30 或下午" value="${esc(task?.followup_time_label||'')}"></label>
+        <div class="cluster full">${['今天','明天','后天'].map((s,i)=>`<button type="button" class="btn sm" data-day="${i}">${s}</button>`).join('')}</div>
+      </div>
+      ${task?'<p class="small">保存后按新日期列为待处理，原来的时间说明请一并核对。</p>':`<label class="field">优先级<select name="priority">${priorities.map((p,i)=>`<option value="${p}" ${i===1?'selected':''}>${['高','中','低'][i]}</option>`).join('')}</select></label>
+      <label class="field">参考话术（选填）<textarea rows="3" name="suggested_script" placeholder="记下准备发给客户的话，跟进时可以直接复制。"></textarea></label>
+      <label class="field">跟进依据（选填）<input name="trigger_reason" placeholder="例如：客户希望周六前收到方案"></label>`}
+    </form><div class="dfoot"><button class="btn" data-close>取消</button><button class="btn primary" type="submit" form="taskForm" id="taskSubmit">${task?'保存改期':'创建任务'}</button></div>`;
+  taskWho(); show('taskModal');
+  $('taskDate').onchange=()=>{if(task && $('taskDate').value!==date) $('taskTime').value='';};
+  ($('lookup')||$('taskForm').elements.suggested_action||$('taskDate')).focus();
+  $('taskForm').onsubmit=event=>{event.preventDefault(); perform($('taskSubmit'),saveTask);};
+}
+function taskWho() {
+  $('taskSubmit').disabled=!selectedCustomer;
+  if(selectedCustomer) {
+    const c=selectedCustomer;
+    $('taskWho').innerHTML=`<div class="note spread"><div class="cluster"><b>${esc(nameOf(c))}</b>${demoTag(c)}${level(c)}${esc([c.customer_code,c.intent_model].filter(Boolean).join(' · '))}</div>${editingTask?'':'<button type="button" class="text-btn" data-act="changeCustomer">更换</button>'}</div>`;
+    return;
+  }
+  $('taskWho').innerHTML='<label class="field">关联客户<input id="lookup" type="search" placeholder="输入姓名、备注或车型选择客户" autocomplete="off"></label><div id="choices" class="choices"></div>';
+  $('lookup').oninput=()=>{
+    ++lookupSeq;clearTimeout(lookupTimer);$('choices').textContent='正在查找客户…';
+    lookupTimer=setTimeout(lookup,200);
+  };
+  lookup();
+}
+async function lookup() {
+  const seq=++lookupSeq, box=$('choices'),q=$('lookup').value.trim();
+  box.innerHTML='<p class="note">正在查找客户…</p>';
+  try {
+    const d=await api('/api/views/customers?q='+encodeURIComponent(q));
+    if(seq!==lookupSeq) return;
+    lookupRows=d.items;
+    box.innerHTML=lookupRows.map((c,i)=>`<button type="button" class="option" data-pick="${i}"><b>${esc(nameOf(c))}</b>${demoTag(c)}<small>${esc([c.customer_code,c.wx_remark!==nameOf(c)?c.wx_remark:'',c.intent_model].filter(Boolean).join(' · '))}</small>${icon('right')}</button>`).join('') || `<div class="note">${q?'没有匹配的客户，请修改关键词。':'暂无已确认客户。'} <button type="button" class="text-btn" data-act="triage">去分类</button></div>`;
+  } catch(e) {if(seq===lookupSeq) box.innerHTML=`${esc(e.message)} <button type="button" class="text-btn" data-act="lookup">重试</button>`;}
+}
+async function saveTask() {
+  if(!selectedCustomer) return;
+  const form=$('taskForm'),payload=Object.fromEntries(new FormData(form));
+  for(const k in payload) payload[k]=payload[k].trim();
+  const date=payload.followup_date, editing=!!editingTask;
+  if(!editing && !payload.suggested_action) {form.elements.suggested_action.focus();toast('请填写跟进事项');return;}
+  payload.status='待处理';
+  if(editing) await api('/api/tasks/'+encodeURIComponent(editingTask.id),'PATCH',payload);
+  else await api('/api/tasks','POST',{...payload,wxid:selectedCustomer.wxid,customer_name:nameOf(selectedCustomer),source:'manual',is_locked:1});
+  $('taskModal').close();
+  if(!detail && currentView in taskViews) {
+    currentView=date===day()?'today':date<day()?'overdue':'all_tasks'; $('searchInput').value=''; renderTabs();
+  }
+  await Promise.all([refresh(),reloadDetail()]); toast(`${editing?'已改期至':'已创建跟进任务 · '}${date}`);
+}
+async function changeTask(t,status) {
+  if(status==='已取消' && !await ask('取消这项跟进？',`${nameOf(t)} · ${t.suggested_action}\n之后可从“已取消”恢复。`,'取消任务',true)) return;
+  await api('/api/tasks/'+encodeURIComponent(t.id),'PATCH',{status});
+  await refresh();
+  toast(status==='暂缓'?'已暂缓，可在“暂缓”中恢复或改期':status==='待处理'?`已恢复至 ${t.followup_date} 的待办`:`任务${status}`);
+}
+
+// Dated commitments and their reminder tasks share status.
+function pendingDue() {
+  return (overview?.commitments||[]).filter(c=>c.status==='待履行').sort((a,b)=>(a.due_at||'9999').localeCompare(b.due_at||'9999') || Number(b.owner==='sales')-Number(a.owner==='sales'));
+}
+function commitment(c,context) {
+  const sales=c.owner==='sales', pending=c.status==='待履行';
+  const [date,time]=(c.due_at||'').split(' '),now=new Date();
+  const late=pending && date && (date<day() || (date===day() && time && time<`${pad(now.getHours())}:${pad(now.getMinutes())}`));
+  const due=date?`${shortDate(date)} ${time||''}`:'时间未定';
+  return `<article class="due-item" data-due="${esc(c.id)}">
+    <div class="spread"><div class="cluster">${tag(sales?'我方':'客户',sales?'peach':'')}${context==='drawer'?'':person(c)+demoTag(c)}</div><span class="due-date ${late?'danger':'muted'}">${late?'已逾期 · ':''}${esc(due)}</span></div>
+    <p class="pre">${esc(c.content)}</p>
+    ${context!=='preview' && c.evidence?`<div class="note pre"><b>依据：</b>${esc(c.evidence)}</div>`:''}
+    <div class="spread due-actions">${context==='preview'?'<button class="link" data-act="dueList">查看详情</button>':pending?'<button class="link" data-commit="已取消">取消承诺</button>':''}
+    ${pending?`<button class="link good" data-commit="已履行">${icon('check')}标为已履行</button>`:tag(c.status)}</div>
+  </article>`;
+}
+function renderDue() {
+  const items=pendingDue();
+  const none=empty('暂无待履行承诺','与客户约好的事项会显示在这里。','','flag',true);
+  $('dueCount').textContent=items.length;
+  $('duePreview').innerHTML=items.slice(0,3).map(c=>commitment(c,'preview')).join('')||none;
+  if(items.length>3) $('duePreview').innerHTML+=`<button class="more link" data-act="dueList">另有 ${items.length-3} 项承诺${icon('right')}</button>`;
+  $('mobileDue').innerHTML=`${icon('flag')}待履行承诺 ${items.length}<span class="grow">${items.length?esc(nameOf(items[0])+' · '+items[0].content):''}</span>${icon('right')}`;
+  if($('dueModal').open) $('dueList').innerHTML=items.map(c=>commitment(c,'list')).join('')||none;
+}
+function openDueList(btn) {
+  const target=btn.closest('[data-due]')?.dataset.due;
+  $('dueModal').innerHTML=dhead('due','待履行承诺')+'<div class="scroll" id="dueList"></div>';
+  show('dueModal'); renderDue();
+  if(target) $$('#dueList [data-due]').find(el=>el.dataset.due===target)?.scrollIntoView({block:'start'});
+}
+async function changeCommitment(id,status) {
+  const c=[...(detail?.commitments||[]),...(overview?.commitments||[])].find(item=>String(item.id)===id);
+  if(!c || !await ask(status==='已履行'?'确认已履行？':'取消这项承诺？',`${c.owner==='sales'?'我方':'客户'}承诺：${c.content}`,status==='已履行'?'确认履行':'取消承诺',status==='已取消')) return;
+  await api(`/api/commitments/${encodeURIComponent(id)}`,'PATCH',{status});
+  // Dated commitments can complete or cancel their linked task on the server.
+  await Promise.all([refresh(),reloadDetail()]);toast(`承诺${status}`);
+}
+
+// Drawer edits are kept across tabs. Only send changed fields (especially next_followup_at).
+const drawerTabs={profile:'购车档案',persona:'客户画像',chat:'聊天与语音',moments:'跟进与动态',promises:'承诺'};
+const roles={customer:'购车客户',colleague:'同事 · 已排除',ignored:'非客户 · 已排除',pending:'待分类',unknown:'待分类'};
+let drawerTab='profile', draft={}, detailSeq=0;
+async function openCustomer(id,tab='profile') {
+  const seq=++detailSeq;
+  const d=await api('/api/customers/'+encodeURIComponent(id));
+  if(seq!==detailSeq) return;
+  detail=d;draft={}; drawerTab=tab;
+  renderDrawer(); show('drawer');
+}
+async function reloadDetail() {
+  if(!detail) return;
+  const seq=++detailSeq;
+  const d=await api('/api/customers/'+encodeURIComponent(detail.customer.wxid));
+  if(seq!==detailSeq || !$('drawer').open) return;
+  detail=d;renderDrawer();
+}
+function field(key,label,options=null,full=false,type='text') {
+  const value=String(draft[key]??detail.customer[key]??'');
+  const attr=`data-field="${key}"`;
+  let input;
+  if(options) {
+    const list=options.includes(value)?options:[value,...options];
+    input=`<select ${attr}>${list.map(o=>`<option value="${esc(o)}" ${value===o?'selected':''}>${esc(o||'未设置')}</option>`).join('')}</select>`;
+  } else if(type==='textarea') input=`<textarea rows="3" ${attr}>${esc(value)}</textarea>`;
+  else input=`<input ${attr} type="${type}" value="${esc(value)}">`;
+  return `<label class="field ${full?'full':''}">${label}${input}</label>`;
+}
+function profileForm() {
+  return `<h3 class="section-title">基本信息与购车意向</h3><div class="form-grid">
+    ${field('customer_name','客户姓名')}${field('wx_remark','微信备注')}
+    ${field('intent_model','意向车型')}${field('intent_color','意向颜色')}
+    ${field('budget_range','预算范围')}${field('purchase_timeline','购车时间',['','一周内','一个月内','三个月内','半年以上','观望中'])}
+    ${field('purchase_purpose','购车用途')}${field('decision_makers','决策人')}
+  </div>
+  <h3 class="section-title">销售阶段与下次跟进</h3><div class="form-grid">
+    ${field('intent_level','意向等级',['','S','A','B','C','D'])}${field('sales_stage','销售阶段',['初步接触','需求沟通','邀约试驾','深度考虑','议价促单','已锁单','已交付','暂缓或战败'])}
+    ${field('test_drive_status','试驾状态',['未试驾','已预约试驾','已试驾','二次试驾'])}${field('scheduled_test_drive_at','预约试驾日期',null,false,'date')}
+    ${field('awaiting_reply_status','回复状态',['我方待回','等待客户回复','已收尾'])}${field('ai_confidence','AI 置信度',['','高','中','低'])}
+    ${field('next_followup_at','下次跟进日期',null,false,'date')}${field('next_followup_label','跟进时间说明')}
+    <div class="full note notice">手动设置或更改下次跟进日期并保存后，会自动生成跟进待办，无需重复新建任务。</div>
+    ${field('ai_suggestion','下一步建议',null,true)}
+  </div>
+  <h3 class="section-title">置换、金融与购车顾虑</h3><div class="form-grid">
+    ${field('current_car','当前车辆')}${field('is_trade_in','是否置换',['待确认','是','否'])}
+    ${field('needs_loan','是否需要贷款',['待确认','是','否'])}${field('competitors','关注竞品')}
+    ${field('core_focus','核心关注点',null,true)}${field('main_concerns','主要顾虑',null,true)}
+    ${field('moments_insights','朋友圈动态线索',null,true)}${field('profile_notes','补充纪要',null,true,'textarea')}
+  </div>`;
+}
+function personaForm(c) {
+  return `<div class="stack"><div class="cluster">${personaTags(c)||'<span class="small">暂无画像标签，可以在下方补充。</span>'}</div>
+    ${c.persona_summary?`<div class="note pre">${esc(c.persona_summary)}</div>`:''}
+    <div class="form-grid">
+      ${field('persona_tags','画像标签（用顿号分隔）',null,true)}
+      ${field('occupation_family','职业与家庭',null,false,'textarea')}${field('hobbies_interests','兴趣与生活方式',null,false,'textarea')}
+      ${field('comm_habits','活跃时段与沟通习惯',null,false,'textarea')}${field('decision_style','性格与决策风格',null,false,'textarea')}
+      ${field('persona_summary','客户侧写与沟通建议',null,true,'textarea')}
+    </div></div>`;
+}
+function localMedia(url) {
+  if(!url) return '';
+  try {const u=new URL(url,location.href);return u.origin===location.origin && /^https?:$/.test(u.protocol)?esc(u.href):'';} catch {return '';}
+}
+function renderChat(c,messages) {
+  return messages.map(m=>{
+    const me=m.direction==='me',voice=localMedia(m.voice_url),image=localMedia(m.image_url);
+    return `<div class="bubble ${me?'me':''}"><small>${me?'我方':esc(nameOf(c))} · ${esc(m.time_text)}</small><p class="pre">${esc(m.content||'')}${voice?`<audio controls preload="none" src="${voice}"></audio>`:''}${image?`<a href="${image}" target="_blank" rel="noopener"><img src="${image}" loading="lazy" alt="聊天图片"></a>`:''}</p></div>`;
+  }).join('')||empty('暂无本地聊天记录','','','message');
+}
+function historyTab(tasks,moments) {
+  return `<h3 class="section-title">跟进任务 · ${tasks.length}</h3>${tasks.map(t=>`<div class="record"><div class="cluster">${priority(t)}${tag(t.status)}<small>${esc(t.followup_date)} ${esc(t.followup_time_label)}</small></div><b>${esc(t.suggested_action)}</b><p class="muted pre">${esc(t.suggested_script)}</p></div>`).join('')||'<small>暂无关联任务</small>'}
+    <h3 class="section-title">朋友圈动态 · ${moments.length}</h3>${moments.map(m=>`<div class="record"><small>${esc(m.time_text)}</small><p class="pre">${esc(m.content||'[图片或视频动态]')}</p></div>`).join('')||'<small>暂无本地动态</small>'}`;
+}
+function renderDrawer() {
+  const {customer:c,messages=[],moments=[],tasks=[],commitments=[]}=detail;
+  const customer=c.role==='customer', excluded=['ignored','colleague'].includes(c.role);
+  $('drName').innerHTML=`<h2>${esc(nameOf(c))}</h2>${demoTag(c)}${level(c)}${tag(c.intent_model,'peach')}${tag(roles[c.role])}`;
+  $('drSub').textContent=[c.customer_code,`备注：${c.wx_remark||'–'}`,`昵称：${c.wx_nickname||'–'}`,`最后联系：${c.last_contact_at||'–'}`].filter(Boolean).join(' · ');
+  $('drawerTabs').innerHTML=Object.entries(drawerTabs).map(([k,label])=>`<button data-drawer-tab="${k}" ${drawerTab===k?'aria-current="page"':''}>${label}${k==='promises'?` ${commitments.filter(item=>item.status==='待履行').length}`:''}</button>`).join('');
+  const body=$('drawerBody');body.scrollTop=0;
+  if(drawerTab==='profile') body.innerHTML=profileForm();
+  if(drawerTab==='persona') body.innerHTML=personaForm(c);
+  if(drawerTab==='chat') body.innerHTML=renderChat(c,messages);
+  if(drawerTab==='moments') body.innerHTML=historyTab(tasks,moments);
+  if(drawerTab==='promises') body.innerHTML=commitments.map(item=>commitment(item,'drawer')).join('')||empty('暂无关联承诺','','','flag');
+  $('drawerFoot').innerHTML=`<div class="cluster">${!customer?`<button class="btn sm" data-role="customer">${excluded?'恢复为客户':'确认为客户'}</button>`:''}${!excluded?'<button class="link" data-role="colleague">标为同事</button><button class="link danger" data-role="ignored">排除非客户</button>':''}</div>
+    <div class="cluster">${customer?'<button class="btn" data-act="newForDetail">新建任务</button>':''}<button class="btn primary" data-act="saveProfile" id="saveProfile" ${!['profile','persona'].includes(drawerTab)&&!Object.keys(draft).length?'hidden':''}>保存修改</button></div>`;
+  updateSave();
+}
+function updateSave() {
+  $('saveProfile').disabled=!Object.keys(draft).length;
+  $('saveProfile').textContent=draft.next_followup_at?'保存并生成待办':'保存修改';
+}
+$('drawerBody').addEventListener('input',event=>{
+  const {field:key}=event.target.dataset;
+  if(!key) return;
+  if(event.target.value===String(detail.customer[key]??'')) delete draft[key];
+  else draft[key]=event.target.value;
+  updateSave();
+});
+async function saveProfile() {
+  const wxid=detail.customer.wxid,scheduled=!!draft.next_followup_at;
+  await api('/api/customers/'+encodeURIComponent(wxid),'PATCH',draft);
+  draft={}; await Promise.all([reloadDetail(),refresh()]);
+  toast(scheduled?'档案已保存，已生成跟进待办':'客户档案已保存');
+}
+// Classification: one confirmation path for individual and bulk changes.
+let triageRows=[],triageSeq=0;
+function roleButtons(batch=false) {
+  return [['customer','确认为客户'],['colleague','标为同事'],['ignored','排除非客户']].map(([role,label])=>`<button class="btn sm ${role==='customer'?'dark':role==='ignored'?'danger':''}" data-role="${role}" ${batch?'data-batch':''}>${label}</button>`).join('');
+}
+function selection() {
+  const checks=$$('#triageList input:checked'), count=checks.length;
+  $('selection').textContent=count?`已选 ${count} / ${triageRows.length}`:`全选本页 (${triageRows.length})`;
+  $('triageSelectAll').indeterminate=count>0&&count<triageRows.length;
+  $('triageSelectAll').checked=count>0&&count===triageRows.length;
+  $('triageSelectAll').disabled=!triageRows.length;
+  $$('#batch button').forEach(b=>b.disabled=!count);
+  return checks.map(b=>triageRows[Number(b.value)]);
+}
+$('triageSelectAll').onchange=event=>{
+  $$('#triageList input').forEach(b=>b.checked=event.target.checked);selection();
+};
+$('triageList').onchange=selection;
+async function openTriage() {
+  const seq=++triageSeq;
+  const d=await api('/api/triage');if(seq!==triageSeq) return;
+  triageRows=d.items; $('batch').innerHTML=roleButtons(true);
+  $('triageList').innerHTML=!triageRows.length?empty('待分类联系人已清空','新联系人需要确认身份时会出现在这里。','','check'):
+    '<p class="small">待分类联系人不进入客户库。标为同事或非客户后会跳过后续分析，可从客户库的“已排除”恢复。</p>'+triageRows.map((c,i)=>`<article class="box stack" data-triage="${i}">
+      <div class="spread cluster"><label class="check"><input type="checkbox" value="${i}"><strong>${esc(nameOf(c))}</strong>${demoTag(c)}</label><small>${esc(c.msg_count??0)} 条消息 · 最近联系 ${esc(c.last_contact_at||'–')}</small></div>
+      <small>备注：${esc(c.wx_remark||'未设置')} · 昵称：${esc(c.wx_nickname||'未设置')}</small>
+      ${c.triage_reason||c.profile_notes?`<div class="note notice">待确认原因：${esc(c.triage_reason||c.profile_notes)}</div>`:''}
+      ${c.recent_messages?.length?`<div class="note">${c.recent_messages.map(m=>`<p><small>${esc((m.time_text||'').slice(5,16))} ${m.direction==='me'?'我方':'对方'}：</small>${esc((m.content||'').slice(0,110))}</p>`).join('')}</div>`:''}
+      <div class="cluster">${roleButtons()}</div>
+    </article>`).join('');
+  selection();show('triageModal');
+}
+async function classify(btn,role,row) {
+  const drawer=!!btn.closest('#drawer'),triage=!!btn.closest('#triageModal');
+  const contacts=btn.hasAttribute('data-batch')?selection():[drawer?detail.customer:triage?triageRows[btn.closest('[data-triage]').dataset.triage]:row];
+  if(!contacts.length) return;
+  const restore=contacts.every(c=>['colleague','ignored'].includes(c.role))||(!triage && !drawer && currentView==='excluded');
+  const customer=role==='customer',action=customer?(restore?'恢复为客户':'确认为客户'):role==='colleague'?'标为同事并排除':'排除为非客户';
+  const names=contacts.slice(0,3).map(nameOf).join('、')+(contacts.length>3?`等 ${contacts.length} 位联系人`:'');
+  const note=customer?'将进入客户库，可创建跟进任务。':'后续将跳过导入与分析，可在“客户库 → 已排除”中恢复。';
+  if(!await ask(`${action}？`,`${names}\n${note}${drawer&&Object.keys(draft).length?'\n未保存的档案修改将被丢弃。':''}`,action,!customer)) return;
+  const wxids=contacts.map(c=>c.wxid);
+  if(drawer) {await api('/api/customers/'+encodeURIComponent(wxids[0]),'PATCH',{role}); $('drawer').close();}
+  else await api('/api/triage/batch','POST',{wxids,role});
+  await Promise.all([refresh(),triage?openTriage():null]);
+  if($('taskModal').open && !selectedCustomer) await lookup();
+  toast(`${contacts.length} 位联系人已${action}`);
+}
+
+const cloudText=['feishu_app_id','feishu_app_secret','feishu_app_token','notion_token','notion_parent_page_id'];
+const cloudAuto=['feishu_auto_push','notion_auto_push'];
+const cloudScope=['cloud_include_raw','cloud_include_persona','cloud_include_wxid'];
+function externalLink(url,label) {
+  if(!/^https?:\/\//i.test(url||'')) return '';
+  return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+}
+async function cloudSettings() {
+  const {settings:s={}}=await api('/api/settings');
+  if(overview?.demo_only) {
+    $$('#cloudModal input,#cloudModal button:not([data-close])').forEach(el=>el.disabled=true);
+    $('cloudModal').querySelector('.dfoot small').textContent='独立演示中不能绑定账号。请在正式工作台配置。';
+  }
+  // Only use the canonical AppToken for editing. A previous generated URL can point to a different base.
+  for(const key of cloudText) $('cfg_'+key).value=s[key]||'';
+  for(const key of [...cloudScope,...cloudAuto]) $('cfg_'+key).checked=enabled(s[key]);
+  $('fsStatusTag').textContent=s.feishu_customers_table_id?'已绑定':'未建表';
+  $('ntStatusTag').textContent=s.notion_customers_db_id?'已绑定':'未建库';
+  const token=s.feishu_app_token;
+  $('fsLinks').innerHTML=token && s.feishu_app_url?.split(/[/?#]/).includes(token)?externalLink(s.feishu_app_url,'打开多维表格'):'';
+  $('ntLinks').innerHTML=externalLink(s.notion_customers_url,'客户资料库')+externalLink(s.notion_tasks_url,'跟进任务库');
+}
+async function saveCloud(provider,action) {
+  const payload={};
+  for(const key of cloudText) payload[key]=$('cfg_'+key).value.trim();
+  for(const key of cloudAuto) payload[key]=$('cfg_'+key).checked;
+  for(const key of cloudScope) payload[key]=$('cfg_'+key).checked?'1':'0';
+  const full=action==='full';
+  if(full && !await ask('全量刷新 Notion？',`将按当前设置重新推送所有已确认客户。${payload.cloud_include_raw==='1'?'将刷新新旧页面中的 CRM 专属段落（含最近聊天和朋友圈原文）。':'不写入聊天原文，也不清理已上传的数据。'}`,'保存并刷新')) return;
+  const controls=$$('#cloudModal button, #cloudModal input'); controls.forEach(el=>el.disabled=true);
+  $('cloudModal').setAttribute('aria-busy','true');
+  try {
+    await api('/api/settings','POST',payload);
+    let message='同步设置已保存';
+    if(action) {
+      const result=await api(`/api/cloud/${provider}/${full?'sync':action}`,'POST',full?{force_all:true}:{});
+      message=action==='init'?`${provider==='feishu'?'飞书多维表格':'Notion 数据库'}已创建`:`已推送 ${result.pushed_customers??0} 位客户、${result.pushed_tasks??0} 项任务${result.errors?.length?`，另有 ${result.errors.length} 条异常`:''}`;
+    }
+    await cloudSettings();toast(message);
+  } finally {
+    controls.forEach(el=>el.disabled=false); $('cloudModal').removeAttribute('aria-busy');await loadOverview();
+  }
+}
+$('cfg_feishu_app_token').oninput=()=>{$('fsLinks').textContent='';$('fsStatusTag').textContent='待保存';};
+$('cloudModal').addEventListener('close',()=>cloudText.forEach(key=>$('cfg_'+key).value=''));
+
+// Centralized event handling. Untrusted names, scripts and IDs never become executable markup.
+async function closePanel(dialog) {
+  if(dialog.getAttribute('aria-busy')==='true') return;
+  if(dialog.id==='drawer' && Object.keys(draft).length && !await ask('放弃修改？','当前客户档案有未保存的修改。','放弃修改',true)) return;
+  dialog.close();
+}
+$('drawer').addEventListener('close',()=>{++detailSeq;detail=null;draft={};$('drawerBody').replaceChildren();});
+$('taskModal').addEventListener('close',()=>{clearTimeout(lookupTimer);++lookupSeq;lookupRows=[];});
+$$('dialog').forEach(d=>{
+  d.addEventListener('cancel',event=>{event.preventDefault();closePanel(d);});
+  d.addEventListener('click',event=>{
+    if(event.target!==d) return;
+    const rect=d.getBoundingClientRect();
+    if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom) closePanel(d);
+  });
+});
+const actions={
+  new:()=>taskDialog(),newForRow:(_,row)=>taskDialog(row),newForDetail:()=>taskDialog(detail.customer),
+  reschedule:(_,row)=>taskDialog(row,row),changeCustomer:()=>{selectedCustomer=null;taskWho();$('lookup').focus();},lookup,
+  saveProfile,triage:openTriage,dueList:openDueList,status:openStatus,demo:toggleDemo,
+  cloud:async()=>{await cloudSettings();show('cloudModal');},saveCloud:()=>saveCloud(),
+  refresh,
+  wechatSync:async()=>{
+    try {
+      const data=await api('/api/wechat/sync','POST',{days:2});
+      partialCoverage=data.coverage==='partial'; $('coverageWarning').hidden=!partialCoverage;
+      const snsCnt=data.moments_sync?.inserted||0;
+      toast(`微信同步完成：新增 ${data.messages_inserted} 条消息、${data.voices_decoded_to_wav} 条语音${snsCnt?`、${snsCnt} 条朋友圈`:''}。`);
+    } finally {await refresh();}
+  },
+  inbox:async()=>{
+    if(!await ask('导入收件箱？','读取 CRM 数据库同级 inbox 文件夹中的 JSON、JSONL 和 CSV。已导入的消息会跳过。此操作不连接微信，也不会启动 AI 分析。','导入')) return;
+    try {
+      const data=await api('/api/inbox/sync','POST',{});
+      partialCoverage=false; $('coverageWarning').hidden=true;
+      toast(data.coverage==='empty'?'收件箱为空，请先放入授权文件。':`新增 ${data.messages_inserted} 条消息，其中 ${data.voices_imported} 条语音。`);
+    } finally {await refresh();}
+  },
+  dismissCoverage:()=>{$('coverageWarning').hidden=true;},
+  copy:(_,row)=>copy(row.suggested_script,'话术已复制'),
+  resetSearch:()=>{$('searchInput').value='';return loadItems();}
+};
+async function perform(btn,action) {
+  if(btn.disabled) return;
+  btn.disabled=true;
+  try {await action();} catch(e) {toast(e.message||'操作失败，请重试');}
+  finally {btn.disabled=false;}
+}
+function handleClick(btn) {
+  const d=btn.dataset, row=rows[btn.closest('[data-row]')?.dataset.row];
+  if('close' in d) return closePanel(btn.closest('dialog'));
+  if(d.view) return switchView(d.view);
+  if(d.customer) return openCustomer(d.customer,d.tab);
+  if(d.drawerTab) {drawerTab=d.drawerTab; renderDrawer();return;}
+  if(d.expand) {
+    const box=$(d.expand);box.hidden=!box.hidden;btn.setAttribute('aria-expanded',String(!box.hidden));return;
+  }
+  if(d.pick!=null) {
+    clearTimeout(lookupTimer);++lookupSeq;selectedCustomer=lookupRows[d.pick];taskWho();$('taskForm').elements.suggested_action.focus();return;
+  }
+  if(d.day!=null) {$('taskDate').value=day(Number(d.day));$('taskDate').onchange();return;}
+  if(d.commit) return changeCommitment(btn.closest('[data-due]').dataset.due,d.commit);
+  if(d.status) return changeTask(row,d.status);
+  if(d.role) return classify(btn,d.role,row);
+  if(d.cloud) return saveCloud(btn.closest('[data-provider]').dataset.provider,d.cloud);
+  if(d.act) return actions[d.act](btn,row);
+}
+document.addEventListener('click',event=>{
+  const btn=event.target.closest('button');
+  if(!btn || btn.type==='submit' && btn.form) return;
+  perform(btn,()=>handleClick(btn));
+});
+renderTabs();
+$('contentArea').innerHTML=empty('正在整理跟进任务…','','','clock');
+loadOverview().then(loadItems);
+
+</script>
+</body>
+</html>

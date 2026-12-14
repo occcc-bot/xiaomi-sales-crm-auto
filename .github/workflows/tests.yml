@@ -1,0 +1,26 @@
+name: CRM regression tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  unittest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ['3.10', '3.14']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Run offline tests and reject resource leaks
+        shell: bash
+        run: |
+          set -eo pipefail
+          python -B -X utf8 -W always::ResourceWarning -m unittest discover -s tests -v 2>&1 | tee test-output.log
+          if grep -Fq 'ResourceWarning:' test-output.log; then exit 1; fi

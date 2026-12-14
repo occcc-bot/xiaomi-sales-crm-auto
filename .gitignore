@@ -1,0 +1,59 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Local databases & personal WeChat exports (NEVER commit!)
+*.db
+*.db-wal
+*.db-shm
+*.cloud.lock*
+backups/
+*.db.*.bak
+*.sqlite
+*.sqlite3
+.xiaomi-crm/
+output/
+media/
+reports/
+exports/
+voices/
+*.wav
+*.silk
+
+# Secrets & local configs
+.env
+.env.*
+config.local.json
+secrets.json
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Keep private imports, local adapters and credentials out of releases
+inbox/
+voice-venv/
+*.log
+*.pem
+*.key
+*.pfx
+*.bak
+*.csv
+*.jsonl
+*.json
+!examples/sales.jsonl
+*.xlsx
+*.zip
+*.mp3
+*.mp4
+*.m4a
+*.sqlite*
+.cache/
+logs/
+imports/
+data/
