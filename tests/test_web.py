@@ -387,6 +387,20 @@ class WebTest(unittest.TestCase):
         self.request("POST", url, {"cloud_include_raw": True}, Origin="http://" + HOST)
         self.assertEqual(crm_db.get_settings(self.db)["cloud_include_raw"], "1")
 
+    def test_customer_detail_long_term_stats_and_social_persona_lock(self):
+        with self.db:
+            self.db.execute("""INSERT INTO messages(wxid,msg_uid,create_time,time_text,direction,msg_type,content,created_at)
+                VALUES('test-a','p1',1733059800,'2026-12-01 21:05:00','peer','text','咨询金融方案','')""")
+            self.db.execute("""INSERT INTO moments(wxid,sns_uid,create_time,time_text,content,comments_json,created_at)
+                VALUES('test-a','s1',1733060000,'2026-12-01 21:10','看车实拍',?,'')""",
+                (json.dumps({"location": "旗舰展厅", "likes": ["闺蜜甲"], "comments": [{"author": "闺蜜甲", "text": "好看"}]}, ensure_ascii=False),))
+        self.request("PATCH", PROFILE, {"social_relations": "闺蜜甲积极支持", "moments_profile": "晚间高频发圈"})
+        self.assertEqual(self.locks(), {"social_relations", "moments_profile"})
+        detail = self.request("GET", PROFILE)
+        self.assertEqual(detail["customer"]["social_relations"], "闺蜜甲积极支持")
+        self.assertEqual(detail["long_term_stats"]["top_moments_interactors"][0]["name"], "闺蜜甲")
+        self.assertEqual(detail["moments"][0]["interactions"]["location"], "旗舰展厅")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -119,6 +119,29 @@ input[type=checkbox] {width:16px;height:16px;flex-shrink:0;accent-color:#cb570b;
 #drawer {width:min(710px,100%);height:100%;max-height:100dvh;margin:0 0 0 auto;border-radius:0;--pad:28px}
 #drawer .dhead {border-bottom:0;padding-bottom:8px;align-items:flex-start}#drawer .tabs {flex:none;margin-top:8px}#drawer .dfoot {justify-content:space-between}#drawerBody {flex:1;padding-top:18px}
 .section-title {margin:24px 0 13px}.section-title:first-child {margin-top:0}.record {padding:13px 0}.record p {font-size:13px;margin-top:4px}
+.persona-stats {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pstat {background:var(--soft);border:1px solid var(--rule);border-radius:12px;padding:11px 13px;display:grid;gap:3px;min-width:0}
+.pstat span {font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px}.pstat span .ico {width:14px;height:14px;color:var(--orange)}
+.pstat b {font-size:14px;color:var(--ink);line-height:1.35}.pstat small {line-height:1.45}
+.persona-callout {background:linear-gradient(135deg,#fff6ed 0%,#fffaf5 100%);border:1px solid #f5dcc6;border-radius:13px;padding:14px 16px;display:grid;gap:7px}
+.persona-callout h4 {margin:0;font-size:13.5px;color:var(--orange);display:flex;align-items:center;gap:6px}.persona-callout h4 .ico {width:15px;height:15px}
+.persona-callout p {font-size:13.5px;color:#4a3525;line-height:1.7}
+.persona-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.pcard {border:1px solid var(--rule);border-radius:12px;padding:13px 14px;background:white;display:grid;gap:6px;align-content:start}
+.pcard.highlight {background:#fcfcfa;border-color:#dfe4dc}
+.pcard h4 {margin:0;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px;font-weight:600}.pcard h4 .ico {width:15px;height:15px;color:#626b65}
+.pcard.highlight h4 .ico {color:var(--orange)}
+.pcard p {font-size:13.5px;color:var(--ink);line-height:1.65}.pcard p.empty-copy {color:#9aa09b;font-size:12.5px}
+.moment-card {border:1px solid var(--rule);border-radius:13px;padding:14px 16px;background:white;display:grid;gap:9px}
+.moment-card+.moment-card {margin-top:11px}
+.moment-meta {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.moment-loc {display:inline-flex;align-items:center;gap:3px;color:#5c6860;background:var(--soft);padding:2px 8px;border-radius:99px;font-size:11.5px}.moment-loc .ico {width:12px;height:12px}
+.moment-body {font-size:14px;color:var(--ink);line-height:1.68}
+.moment-social {background:#f6f7f5;border-radius:9px;padding:9px 12px;display:grid;gap:6px;font-size:12.5px;line-height:1.6}
+.moment-likes {display:flex;align-items:flex-start;gap:6px;color:#525d56;font-weight:550}.moment-likes .ico {width:14px;height:14px;color:#d65543;margin-top:3px}
+.moment-comments {display:grid;gap:4px;border-top:1px solid #e7e9e4;padding-top:6px}
+.moment-likes:empty+.moment-comments,.moment-comments:first-child {border-top:0;padding-top:0}
+.moment-comment b {color:#385249}
 .bubble {width:fit-content;max-width:84%;margin-bottom:16px}.bubble.me {margin-left:auto;text-align:right}.bubble p {text-align:left;margin-top:3px;background:var(--soft);padding:10px 13px;border-radius:12px}.me p {background:var(--peach)}.bubble img,.bubble audio {display:block;max-width:100%;max-height:280px;margin-top:6px;border-radius:8px}
 #triageList .box {margin-top:14px}.check {display:flex;align-items:center;gap:9px;cursor:pointer;font-size:13px}.triage-bar {padding:10px var(--pad);border-bottom:1px solid var(--rule);flex-wrap:wrap}
 .switch {justify-content:space-between}.switch input {appearance:none;position:relative;width:35px;height:21px;border-radius:14px;background:#ced1cb}.switch input:before {content:"";position:absolute;left:3px;top:3px;background:white;width:15px;height:15px;border-radius:50%}.switch input:checked {background:#df610d}.switch input:checked:before {left:17px}
@@ -149,7 +172,7 @@ input[type=checkbox] {width:16px;height:16px;flex-shrink:0;accent-color:#cb570b;
   #viewTabs .count {font-size:11px}
   .task-foot .link,.due-actions .link,.row-tools .link {min-height:34px}.row-tools .link {width:26px}
   .task {display:block;padding:17px var(--pad) 12px}.when {display:flex;align-items:center;gap:9px;padding:0;margin-bottom:8px;flex-wrap:wrap}.time,.time.clock {font-size:14px}.priority {margin:0;font-size:11.5px}.task-id {gap:6px}.task-head {gap:6px}.task-head .sm {min-height:32px;padding:0 9px}.task-action {margin-top:5px;font-size:14px}.script {font-size:13px;padding:10px 11px}.script>.ico {display:none}.task-foot .cluster {gap:12px}.tag {padding:2px 6px;font-size:11px}.task-foot .link {font-size:12px}
-  #reminders {display:grid;grid-template-columns:1fr}.form-grid {gap:12px}.field {font-size:12.5px}.field input,.field select,.field textarea {font-size:14px;padding:8px}.dhead,.dfoot {padding-block:12px}.scroll {padding-block:16px}#drawer {--pad:16px}#drawer .tabs {gap:17px}#drawer .dfoot {gap:6px}.dfoot {padding-bottom:max(14px,env(safe-area-inset-bottom))}.dfoot small {width:100%}.box {padding:13px}.triage-bar {gap:8px}.triage-bar .cluster {gap:6px}.customer-grid:not(.column-head) {grid-template-columns:1fr 1fr}.row-tools {grid-area:1/2}.identity {grid-column:1}.last-contact {grid-column:1/-1}.last-contact>* {display:inline!important;margin-right:5px}.last-contact .table-label {margin-right:8px}
+  #reminders {display:grid;grid-template-columns:1fr}.persona-stats,.persona-grid {grid-template-columns:1fr}.form-grid {gap:12px}.field {font-size:12.5px}.field input,.field select,.field textarea {font-size:14px;padding:8px}.dhead,.dfoot {padding-block:12px}.scroll {padding-block:16px}#drawer {--pad:16px}#drawer .tabs {gap:17px}#drawer .dfoot {gap:6px}.dfoot {padding-bottom:max(14px,env(safe-area-inset-bottom))}.dfoot small {width:100%}.box {padding:13px}.triage-bar {gap:8px}.triage-bar .cluster {gap:6px}.customer-grid:not(.column-head) {grid-template-columns:1fr 1fr}.row-tools {grid-area:1/2}.identity {grid-column:1}.last-contact {grid-column:1/-1}.last-contact>* {display:inline!important;margin-right:5px}.last-contact .table-label {margin-right:8px}
 }
 @media(max-width:400px){
   #demoFlag {font-size:10px;padding:2px 5px;white-space:nowrap}#runBtn {padding-inline:4px}#runBtn .ico {display:none}.brand {font-size:15px}.tools {gap:4px}.tabs {gap:16px}.task-foot .cluster {gap:9px}.row-tools {gap:4px}.row-tools .btn {padding:0 7px}.form-grid {grid-template-columns:1fr}
@@ -295,6 +318,10 @@ const paths = {
   inbox:'M3 13l3-9h12l3 9v7H3ZM3 13h5l2 3h4l2-3h5',copy:'M11 8h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9q0 2 2 2',
   undo:'M4 5v6h6M4 11a8.5 8.5 0 1 1 2 7',lock:'M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2ZM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
   alert:'M12 3 2 20h20ZM12 9v4m0 3v.2',pause:'M8 5v14m8-14v14',cloud:'M6 18a4 4 0 0 1-.5-8 6.5 6.5 0 0 1 12.8-.6A4.4 4.4 0 0 1 18 18Z',
+  heart:'M12 20.5s-7.5-4.7-9.3-9A5.4 5.4 0 0 1 12 6.2a5.4 5.4 0 0 1 9.3 5.3c-1.8 4.3-9.3 9-9.3 9Z',
+  spark:'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9ZM19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9Z',
+  pin:'M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Zm0-8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z',
+  edit:'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z',
 };
 const icon = name => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
 $$('[data-icon]').forEach(el => el.outerHTML = icon(el.dataset.icon));
@@ -305,7 +332,7 @@ const nameOf = c => c.customer_name || c.wx_remark || c.wx_nickname || c.custome
 const person = c => `<button class="person" data-customer="${esc(c.wxid)}">${esc(nameOf(c))}</button>`;
 const level = c => c.intent_level ? tag(`${c.intent_level} 级`,['S','A'].includes(c.intent_level)?'peach':'') : '';
 const reply = c => tag(c.awaiting_reply_status,c.awaiting_reply_status==='我方待回'?'rose':'');
-const personaTags = c => (c.persona_tags || '').split(/[、,，;；/]+/).map(s => s.trim()).filter(Boolean).map(s => tag(s)).join(' ');
+const personaTags = (c, cls='') => (c.persona_tags || '').split(/[、,，;；/]+/).map(s => s.trim()).filter(Boolean).map(s => tag(s, cls)).join(' ');
 const pad = n => String(n).padStart(2,'0');
 function day(offset=0) {
   const d = new Date(); d.setDate(d.getDate()+offset);
@@ -507,11 +534,11 @@ function taskRow(t,i) {
       ${closed||paused?`<button class="btn sm" data-status="待处理">${icon('undo')}${done?'重新打开':'恢复'}</button>`:`<button class="btn sm dark" data-status="已完成">${icon('check')}完成</button>`}</div>
       <h3 class="task-action">${esc(t.suggested_action||'联系客户')}</h3>
       ${t.suggested_script?`<div class="script">${icon('message')}<div class="pre grow">${esc(t.suggested_script)}</div><button class="link" data-act="copy" title="复制话术" aria-label="复制话术">${icon('copy')}复制</button></div>`:''}
-      <div class="spread task-foot"><div class="cluster"><button class="link" data-expand="task-${i}" aria-expanded="false">跟进详情${icon('down')}</button><button class="link" data-customer="${esc(t.wxid)}" data-tab="persona">客户画像</button></div>
+      <div class="spread task-foot"><div class="cluster"><button class="link" data-expand="task-${i}" aria-expanded="false">跟进详情${icon('down')}</button><button class="link" data-customer="${esc(t.wxid)}" data-tab="persona">客户画像</button><button class="link" data-customer="${esc(t.wxid)}" data-tab="moments">历史与动态</button></div>
       <div class="cluster">${paused?'<button class="link" data-status="已完成">完成</button>':''}${!closed?`<button class="link" data-act="reschedule">改期</button>${!paused?'<button class="link" data-status="暂缓">暂缓</button>':''}`:''}</div></div>
       <div id="task-${i}" hidden><dl class="details">
         <div class="cluster">${tag(source)}${locked}${tag(t.status)}<span class="small">${esc(t.followup_date)}</span>${personaTags(t)}</div>
-        ${infoList([['客户编号',t.customer_code],['建议可信度',t.advice_confidence],['微信备注',t.wx_remark],['跟进依据',t.trigger_reason],['沟通偏好',t.comm_habits],['兴趣爱好',t.hobbies_interests]])}
+        ${infoList([['客户编号',t.customer_code],['建议可信度',t.advice_confidence],['微信备注',t.wx_remark],['跟进依据',t.trigger_reason],['人际与社交圈',t.social_relations],['沟通偏好',t.comm_habits],['兴趣与动态',t.hobbies_interests||t.moments_insights]])}
         <div class="spread"><button class="text-btn" data-customer="${esc(t.wxid)}">查看档案与聊天</button>${closed?'':'<button class="link danger" data-status="已取消">取消任务</button>'}</div>
       </dl></div>
     </div></article>`;
@@ -528,9 +555,9 @@ function customerTable() {
       <div class="next-step"><span class="table-label">下一步建议</span>${esc(c.ai_suggestion||'暂无建议')}<small>${esc(c.next_followup_label||c.next_followup_at||'')}</small></div>
       <div class="row row-tools">${excluded?'<button class="btn sm" data-role="customer">恢复为客户</button>':'<button class="btn sm" data-act="newForRow">新建任务</button>'}<button class="link" data-expand="person-${i}" title="更多资料与分类" aria-label="更多资料与分类" aria-expanded="false">${icon('down')}</button></div>
     </div><dl class="details" id="person-${i}" hidden>
-      ${infoList([['置换',c.is_trade_in||'待确认'],['贷款',c.needs_loan||'待确认'],['关注竞品',c.competitors],['主要顾虑',c.main_concerns]])}
+      ${infoList([['置换',c.is_trade_in||'待确认'],['贷款',c.needs_loan||'待确认'],['关注竞品',c.competitors],['主要顾虑',c.main_concerns],['人际与社交圈',c.social_relations],['兴趣与朋友圈',c.hobbies_interests||c.moments_insights]])}
       <div class="cluster">${personaTags(c)}</div>
-      <div class="spread"><button class="text-btn" data-customer="${esc(c.wxid)}">查看客户详情</button>${excluded?'':'<div class="cluster"><button class="btn sm" data-role="colleague">标为同事</button><button class="btn sm danger" data-role="ignored">排除非客户</button></div>'}</div>
+      <div class="spread"><div class="cluster"><button class="text-btn" data-customer="${esc(c.wxid)}">查看购车档案</button><button class="text-btn" data-customer="${esc(c.wxid)}" data-tab="persona">立体画像与朋友圈</button></div>${excluded?'':'<div class="cluster"><button class="btn sm" data-role="colleague">标为同事</button><button class="btn sm danger" data-role="ignored">排除非客户</button></div>'}</div>
     </dl></article>`;
   }).join('');
 }
@@ -644,7 +671,7 @@ async function changeCommitment(id,status) {
 }
 
 // Drawer edits are kept across tabs. Only send changed fields (especially next_followup_at).
-const drawerTabs={profile:'购车档案',persona:'客户画像',chat:'聊天与语音',moments:'跟进与动态',promises:'承诺'};
+const drawerTabs={profile:'购车档案',persona:'客户画像',moments:'历史与动态',chat:'聊天与语音',promises:'承诺'};
 const roles={customer:'购车客户',colleague:'同事 · 已排除',ignored:'非客户 · 已排除',pending:'待分类',unknown:'待分类'};
 let drawerTab='profile', draft={}, detailSeq=0;
 async function openCustomer(id,tab='profile') {
@@ -694,15 +721,57 @@ function profileForm() {
     ${field('moments_insights','朋友圈动态线索',null,true)}${field('profile_notes','补充纪要',null,true,'textarea')}
   </div>`;
 }
-function personaForm(c) {
-  return `<div class="stack"><div class="cluster">${personaTags(c)||'<span class="small">暂无画像标签，可以在下方补充。</span>'}</div>
-    ${c.persona_summary?`<div class="note pre">${esc(c.persona_summary)}</div>`:''}
-    <div class="form-grid">
+const personaKeys=['persona_tags','social_relations','hobbies_interests','moments_profile','occupation_family','comm_habits','decision_style','persona_summary'];
+function parseInteractions(m) {
+  if(m.interactions && typeof m.interactions==='object') return m.interactions;
+  try {
+    const raw=JSON.parse(m.comments_json||'[]');
+    if(Array.isArray(raw)) return {likes:[],comments:raw.filter(x=>x&&(x.text||x.content)).map(x=>({author:x.author||x.from_nickname||'好友',reply_to:x.reply_to||'',text:x.text||x.content||'',time:x.time||''})),location:''};
+    return {likes:Array.isArray(raw.likes)?raw.likes:[],comments:Array.isArray(raw.comments)?raw.comments:[],location:raw.location||''};
+  } catch {return {likes:[],comments:[],location:''};}
+}
+function personaForm(c,stats={}) {
+  const cur=k=>String(draft[k]??c[k]??'').trim();
+  const hasAny=personaKeys.some(k=>cur(k));
+  const editingPersona=personaKeys.some(k=>k in draft)||!hasAny;
+  const topPeers=(stats.top_moments_interactors||[]).map(p=>`${p.name}×${p.interactions}`).join('、');
+  const locs=(stats.frequent_locations||[]).join('、');
+  const cards=[
+    ['social_relations','users','人际关系与社交圈','待从长期聊天与朋友圈评论识别家人决策链、老车主转介绍熟人圈',true],
+    ['hobbies_interests','heart','兴趣喜好与生活方式','待从朋友圈与聊天沉淀运动、露营、萌宠、数码或审美偏好',true],
+    ['moments_profile','spark','朋友圈画像与生活轨迹','待累积朋友圈发圈频率、常见打卡场景与互动圈层特征',false],
+    ['occupation_family','user','职业背景与家庭结构','待补充职业行业、家庭成员结构与核心用车场景',false],
+    ['comm_habits','clock','活跃时段与沟通偏好','待结合长期消息统计黄金回复时段与偏好沟通方式',false],
+    ['decision_style','gem','性格特征与决策风格','待归纳客户拍板逻辑、价格敏感度与核心顾虑化解方式',false],
+  ];
+  return `<div class="stack">
+    <div class="persona-stats">
+      <div class="pstat"><span>${icon('message')}长期沟通沉淀</span><b>累计 ${esc(stats.total_messages??0)} 条对话</b><small>${stats.span_days?`横跨 ${esc(stats.span_days)} 天 · 活跃 ${esc(stats.active_days||1)} 天`:'暂未形成多日记录'}${stats.voice_messages?` · 语音 ${esc(stats.voice_messages)} 条`:''}</small></div>
+      <div class="pstat"><span>${icon('clock')}高频回复窗口</span><b>${esc(stats.peak_hours?.[0]||'待累积客户回复时段')}</b><small>${esc(stats.peak_hours?.slice(1).join(' · ')||(stats.first_contact_at?`首次建联 ${stats.first_contact_at}`:'自动按客户历史发信统计'))}</small></div>
+      <div class="pstat"><span>${icon('spark')}朋友圈活跃度</span><b>${esc(stats.moments_total??0)} 条本地动态</b><small>累计获赞 ${esc(stats.moments_likes_total??0)} · 评论互动 ${esc(stats.moments_comments_total??0)}</small></div>
+      <div class="pstat"><span>${icon('users')}朋友圈高频互动熟人</span><b>${esc(topPeers||'暂未捕获点赞/评论熟人')}</b><small>${esc(locs?`常打卡：${locs}`:'可辅助判断家人共同决策与老友背书')}</small></div>
+    </div>
+    <div class="cluster">${personaTags({...c,persona_tags:cur('persona_tags')},'peach')||'<span class="small">暂无画像标签，归档智能体将结合聊天与朋友圈自动提炼，也可在下方手工补充。</span>'}</div>
+    ${cur('persona_summary')||cur('moments_insights')?`<div class="persona-callout">
+      <h4>${icon('spark')}立体人物侧写与攻单心法</h4>
+      ${cur('persona_summary')?`<p class="pre">${esc(cur('persona_summary'))}</p>`:''}
+      ${cur('moments_insights')?`<small><b>最新朋友圈切入线索：</b>${esc(cur('moments_insights'))}</small>`:''}
+    </div>`:''}
+    <div class="persona-grid">
+      ${cards.map(([k,ic,title,placeholder,hi])=>{
+        const val=cur(k);
+        return `<section class="pcard ${hi?'highlight':''}"><h4>${icon(ic)}${title}</h4><p class="${val?'pre':'empty-copy'}">${esc(val||placeholder)}</p></section>`;
+      }).join('')}
+    </div>
+    <div class="spread"><button type="button" class="btn sm" data-expand="personaEdit" aria-expanded="${editingPersona}">${icon('edit')}手工编辑与补充画像${icon('down')}</button><small>人工修改过的字段将自动锁定，不被后续 AI 覆盖</small></div>
+    <div id="personaEdit" ${editingPersona?'':'hidden'}><div class="form-grid">
       ${field('persona_tags','画像标签（用顿号分隔）',null,true)}
-      ${field('occupation_family','职业与家庭',null,false,'textarea')}${field('hobbies_interests','兴趣与生活方式',null,false,'textarea')}
+      ${field('social_relations','人际关系与社交圈（家人决策/老车主熟人）',null,false,'textarea')}${field('hobbies_interests','兴趣喜好与生活方式',null,false,'textarea')}
+      ${field('moments_profile','朋友圈画像与生活轨迹',null,false,'textarea')}${field('occupation_family','职业与家庭结构',null,false,'textarea')}
       ${field('comm_habits','活跃时段与沟通习惯',null,false,'textarea')}${field('decision_style','性格与决策风格',null,false,'textarea')}
-      ${field('persona_summary','客户侧写与沟通建议',null,true,'textarea')}
-    </div></div>`;
+      ${field('persona_summary','立体人物侧写与销售沟通建议',null,true,'textarea')}
+    </div></div>
+  </div>`;
 }
 function localMedia(url) {
   if(!url) return '';
@@ -714,21 +783,50 @@ function renderChat(c,messages) {
     return `<div class="bubble ${me?'me':''}"><small>${me?'我方':esc(nameOf(c))} · ${esc(m.time_text)}</small><p class="pre">${esc(m.content||'')}${voice?`<audio controls preload="none" src="${voice}"></audio>`:''}${image?`<a href="${image}" target="_blank" rel="noopener"><img src="${image}" loading="lazy" alt="聊天图片"></a>`:''}</p></div>`;
   }).join('')||empty('暂无本地聊天记录','','','message');
 }
-function historyTab(tasks,moments) {
-  return `<h3 class="section-title">跟进任务 · ${tasks.length}</h3>${tasks.map(t=>`<div class="record"><div class="cluster">${priority(t)}${tag(t.status)}<small>${esc(t.followup_date)} ${esc(t.followup_time_label)}</small></div><b>${esc(t.suggested_action)}</b><p class="muted pre">${esc(t.suggested_script)}</p></div>`).join('')||'<small>暂无关联任务</small>'}
-    <h3 class="section-title">朋友圈动态 · ${moments.length}</h3>${moments.map(m=>`<div class="record"><small>${esc(m.time_text)}</small><p class="pre">${esc(m.content||'[图片或视频动态]')}</p></div>`).join('')||'<small>暂无本地动态</small>'}`;
+function historyTab(c,tasks,moments,stats={}) {
+  const peers=stats.top_moments_interactors||[];
+  const insightBox=(c.moments_insights||peers.length)?`<div class="persona-callout" style="margin-bottom:16px">
+    <h4>${icon('spark')}朋友圈破冰线索与互动圈层</h4>
+    ${c.moments_insights?`<p class="pre">${esc(c.moments_insights)}</p>`:''}
+    ${peers.length?`<div class="cluster">${peers.map(p=>tag(`${p.name}（${[p.comments?`${p.comments}评`:'',p.likes?`${p.likes}赞`:''].filter(Boolean).join('')}）`,'mint')).join('')}</div>`:''}
+  </div>`:'';
+  const momentsHtml=moments.map(m=>{
+    const inter=parseInteractions(m),likes=inter.likes||[],comments=inter.comments||[];
+    const social=(likes.length||comments.length)?`<div class="moment-social">
+      ${likes.length?`<div class="moment-likes">${icon('heart')}<span>${esc(likes.join('、'))}</span></div>`:''}
+      ${comments.length?`<div class="moment-comments">${comments.map(cm=>`<div class="moment-comment"><b>${esc(cm.author||'好友')}</b>${cm.reply_to?` 回复 <b>${esc(cm.reply_to)}</b>`:''}：${esc(cm.text||'')}${cm.time?` <small>${esc(cm.time)}</small>`:''}</div>`).join('')}</div>`:''}
+    </div>`:'';
+    return `<article class="moment-card">
+      <div class="moment-meta"><span>${esc(m.time_text)}</span>${inter.location?`<span class="moment-loc">${icon('pin')}${esc(inter.location)}</span>`:''}</div>
+      <div class="moment-body pre">${esc(m.content||'[图片或视频动态]')}</div>
+      ${social}
+    </article>`;
+  }).join('')||empty('暂无本地朋友圈动态','同步微信朋友圈或导入动态后，将在此展示客户生活轨迹与点赞评论互动。','','spark',true);
+  const sourceLabel={manual:'手动创建',ai:'AI 建议',rule:'承诺/规则'};
+  const tasksHtml=tasks.map(t=>`<div class="record">
+    <div class="cluster">${priority(t)}${tag(t.status,t.status==='已完成'?'mint':t.status==='暂缓'?'peach':'')}${tag(sourceLabel[t.source]||'跟进')}<small>${esc(t.followup_date)} ${esc(t.followup_time_label||'')}</small></div>
+    <b style="display:block;margin-top:5px">${esc(t.suggested_action)}</b>
+    ${t.trigger_reason?`<small style="display:block;margin-top:3px">依据：${esc(t.trigger_reason)}</small>`:''}
+    ${t.suggested_script?`<p class="muted pre">${esc(t.suggested_script)}</p>`:''}
+  </div>`).join('')||'<p class="small">暂无历史跟进任务</p>';
+  return `${insightBox}<h3 class="section-title">朋友圈动态与熟人互动 · ${moments.length}</h3>${momentsHtml}
+    <h3 class="section-title">历史跟进轨迹 · ${tasks.length}</h3>${tasksHtml}`;
 }
 function renderDrawer() {
-  const {customer:c,messages=[],moments=[],tasks=[],commitments=[]}=detail;
+  const {customer:c,long_term_stats:stats={},messages=[],moments=[],tasks=[],commitments=[]}=detail;
   const customer=c.role==='customer', excluded=['ignored','colleague'].includes(c.role);
   $('drName').innerHTML=`<h2>${esc(nameOf(c))}</h2>${demoTag(c)}${level(c)}${tag(c.intent_model,'peach')}${tag(roles[c.role])}`;
   $('drSub').textContent=[c.customer_code,`备注：${c.wx_remark||'–'}`,`昵称：${c.wx_nickname||'–'}`,`最后联系：${c.last_contact_at||'–'}`].filter(Boolean).join(' · ');
-  $('drawerTabs').innerHTML=Object.entries(drawerTabs).map(([k,label])=>`<button data-drawer-tab="${k}" ${drawerTab===k?'aria-current="page"':''}>${label}${k==='promises'?` ${commitments.filter(item=>item.status==='待履行').length}`:''}</button>`).join('');
+  const pendCommit=commitments.filter(item=>item.status==='待履行').length;
+  $('drawerTabs').innerHTML=Object.entries(drawerTabs).map(([k,label])=>{
+    const badge=k==='promises'&&pendCommit?` ${pendCommit}`:k==='moments'&&moments.length?` ${moments.length}`:'';
+    return `<button data-drawer-tab="${k}" ${drawerTab===k?'aria-current="page"':''}>${label}${badge}</button>`;
+  }).join('');
   const body=$('drawerBody');body.scrollTop=0;
   if(drawerTab==='profile') body.innerHTML=profileForm();
-  if(drawerTab==='persona') body.innerHTML=personaForm(c);
+  if(drawerTab==='persona') body.innerHTML=personaForm(c,stats);
   if(drawerTab==='chat') body.innerHTML=renderChat(c,messages);
-  if(drawerTab==='moments') body.innerHTML=historyTab(tasks,moments);
+  if(drawerTab==='moments') body.innerHTML=historyTab(c,tasks,moments,stats);
   if(drawerTab==='promises') body.innerHTML=commitments.map(item=>commitment(item,'drawer')).join('')||empty('暂无关联承诺','','','flag');
   $('drawerFoot').innerHTML=`<div class="cluster">${!customer?`<button class="btn sm" data-role="customer">${excluded?'恢复为客户':'确认为客户'}</button>`:''}${!excluded?'<button class="link" data-role="colleague">标为同事</button><button class="link danger" data-role="ignored">排除非客户</button>':''}</div>
     <div class="cluster">${customer?'<button class="btn" data-act="newForDetail">新建任务</button>':''}<button class="btn primary" data-act="saveProfile" id="saveProfile" ${!['profile','persona'].includes(drawerTab)&&!Object.keys(draft).length?'hidden':''}>保存修改</button></div>`;
@@ -881,7 +979,8 @@ const actions={
     try {
       const data=await api('/api/inbox/sync','POST',{});
       partialCoverage=false; $('coverageWarning').hidden=true;
-      toast(data.coverage==='empty'?'收件箱为空，请先放入授权文件。':`新增 ${data.messages_inserted} 条消息，其中 ${data.voices_imported} 条语音。`);
+      const snsNote=data.moments_imported?`、${data.moments_imported} 条朋友圈动态`:'';
+      toast(data.coverage==='empty'?'收件箱为空，请先放入授权文件。':`新增 ${data.messages_inserted} 条消息，其中 ${data.voices_imported} 条语音${snsNote}。`);
     } finally {await refresh();}
   },
   dismissCoverage:()=>{$('coverageWarning').hidden=true;},

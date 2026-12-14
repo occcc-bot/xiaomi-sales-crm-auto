@@ -284,6 +284,32 @@ class InboxTests(unittest.TestCase):
             install_skill.main()
             self.assertFalse(any('pip' in c.args[0] or 'venv' in c.args[0] for c in run.call_args_list))
 
+    def test_moments_inbox_import_and_interaction_refresh(self):
+        payload = {
+            'messages': [message('m1')],
+            'moments': [{
+                'sns_uid': 'sns_01',
+                'contact_id': 'c',
+                'timestamp': '2026-12-10 18:30',
+                'content': '周末带家人露营',
+                'location': '森林公园',
+                'likes': ['爱人'],
+                'comments': [{'author': '爱人', 'text': '换台后备箱大的车'}],
+            }],
+        }
+        (self.inbox / 'with_moments.json').write_text(json.dumps(payload, ensure_ascii=False), encoding='utf-8')
+        out = self.cli()
+        self.assertEqual((out['success'], out['messages_inserted'], out['moments_imported']), (True, 1, 1))
+        with closing(sqlite3.connect(self.db)) as conn, conn:
+            conn.execute("UPDATE moments SET archived=1 WHERE sns_uid='sns_01'")
+        payload['moments'][0]['likes'].append('老车主朋友')
+        (self.inbox / 'with_moments_v2.json').write_text(json.dumps(payload, ensure_ascii=False), encoding='utf-8')
+        out2 = self.cli()
+        self.assertEqual(out2['moments_imported'], 1)
+        archived, raw_comments = self.rows("SELECT archived, comments_json FROM moments WHERE sns_uid='sns_01'")[0]
+        self.assertEqual(archived, 0)
+        self.assertIn('老车主朋友', raw_comments)
+
 
 if __name__ == '__main__':
     unittest.main()

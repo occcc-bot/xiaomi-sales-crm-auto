@@ -300,11 +300,70 @@ def classify_msg_type(raw_type: int) -> str:
     return "other"
 
 
+def _display_interactor(
+    username: str,
+    fallback_nickname: str,
+    contacts_map: dict[str, dict[str, str]] | None,
+) -> str:
+    """将朋友圈点赞/评论人映射为备注或昵称，避免直接暴露原始 wxid。"""
+    uname = str(username or "").strip()
+    cinfo = (contacts_map or {}).get(uname, {})
+    label = (cinfo.get("remark") or cinfo.get("nickname") or str(fallback_nickname or "")).strip()
+    if label and not label.lower().startswith("wxid_"):
+        return label
+    return "共同好友" if uname else ""
+
+
+def _format_sns_interactions(
+    likes: list[dict[str, Any]],
+    comments: list[dict[str, Any]],
+    location: str,
+    author_wxid: str,
+    contacts_map: dict[str, dict[str, str]] | None,
+) -> str:
+    like_names: list[str] = []
+    for lk in likes or []:
+        name = _display_interactor(lk.get("from_username", ""), lk.get("from_nickname", ""), contacts_map)
+        if name and name not in like_names:
+            like_names.append(name)
+
+    comment_items: list[dict[str, str]] = []
+    for cm in comments or []:
+        text = str(cm.get("text") or cm.get("content") or "").strip()
+        author = _display_interactor(cm.get("from_username", ""), cm.get("from_nickname", ""), contacts_map)
+        to_u = str(cm.get("to_username") or "").strip()
+        reply_to = ""
+        if to_u and to_u != author_wxid:
+            reply_to = _display_interactor(to_u, cm.get("to_nickname", ""), contacts_map)
+        ctime = int(cm.get("create_time") or 0)
+        t_str = dt.datetime.fromtimestamp(ctime).strftime("%m-%d %H:%M") if ctime > 86400 else ""
+        if text or author:
+            comment_items.append({
+                "author": author or "共同好友",
+                "reply_to": reply_to,
+                "text": text,
+                "time": t_str,
+            })
+
+    loc = str(location or "").strip()
+    if not like_names and not comment_items and not loc:
+        return "[]"
+    payload: dict[str, Any] = {}
+    if loc:
+        payload["location"] = loc
+    if like_names:
+        payload["likes"] = like_names
+    if comment_items:
+        payload["comments"] = comment_items
+    return json.dumps(payload, ensure_ascii=False)
+
+
 def _sync_moments(
     conn: Any,
     mods: tuple[Any, Any, Any, Any] | None,
     target_wxids: set[str],
     since_ts: int,
+    contacts_map: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     if not mods or not target_wxids:
         return {"status": "skipped", "reason": "no_targets_or_modules", "inserted": 0}
@@ -323,7 +382,9 @@ def _sync_moments(
 
     sns_conn = None
     inserted = 0
+    interactions_enriched = 0
     ts_now = crm_db.now_iso()
+    moments_since_ts = min(since_ts, int(dt.datetime.now().timestamp()) - 14 * 86400) if since_ts > 0 else 0
     try:
         with open(sns_db, "rb") as fh:
             sns_salt_hex = fh.read(16).hex()
@@ -340,37 +401,89 @@ def _sync_moments(
         fs = _utils.decrypt_lock(cfg.get("snsSalt", "") or cfg.get("ntSalt", "") or "")
         dk, ds = nt_common.derive_database_key(str(sns_db), fk, fs, pw)
         sns_conn, cur = nt_decrypt.connect_nt_db(str(sns_db), dk, ds)
-        posts = sns_export.load_posts(cur, limit=0, user="", since=since_ts, until=0, keep_raw=False)
+
+        normalized_posts: list[dict[str, Any]] = []
+        if hasattr(nt_decrypt, "get_sns_timeline"):
+            tl_res = nt_decrypt.get_sns_timeline(
+                cur, limit=2000, offset=0, usernames=None, start_time=moments_since_ts or None, with_comments=True
+            )
+            if isinstance(tl_res, dict) and tl_res.get("success"):
+                for item in tl_res.get("timeline", []):
+                    ptime = int(item.get("create_time") or 0)
+                    if moments_since_ts and ptime and ptime < moments_since_ts:
+                        continue
+                    normalized_posts.append({
+                        "author": str(item.get("username") or "").strip(),
+                        "nickname": str(item.get("nickname") or "").strip(),
+                        "time": ptime,
+                        "timeText": dt.datetime.fromtimestamp(ptime).strftime("%Y-%m-%d %H:%M") if ptime > 0 else "",
+                        "text": str(item.get("content") or "").strip(),
+                        "media": item.get("media") or [],
+                        "location": str(item.get("location") or "").strip(),
+                        "likes": item.get("likes") or [],
+                        "comments": item.get("comments") or [],
+                    })
+        if not normalized_posts:
+            for p in sns_export.load_posts(cur, limit=0, user="", since=moments_since_ts, until=0, keep_raw=False):
+                normalized_posts.append({
+                    "author": str(p.get("author") or "").strip(),
+                    "nickname": str(p.get("nickname") or "").strip(),
+                    "time": int(p.get("time") or 0),
+                    "timeText": str(p.get("timeText") or ""),
+                    "text": str(p.get("text") or "").strip(),
+                    "media": p.get("media") or [],
+                    "location": "",
+                    "likes": [],
+                    "comments": [],
+                })
+
         with conn:
-            for p in posts:
-                author = str(p.get("author") or "").strip()
+            for p in normalized_posts:
+                author = p["author"]
                 if author not in target_wxids:
                     continue
-                ptime = int(p.get("time") or 0)
-                text = str(p.get("text") or "").strip()
-                media = p.get("media") or []
+                ptime = int(p["time"] or 0)
+                text = p["text"]
+                media = p["media"]
+                comments_json = _format_sns_interactions(
+                    p["likes"], p["comments"], p["location"], author, contacts_map
+                )
+                if comments_json != "[]":
+                    interactions_enriched += 1
                 uid_src = f"{author}:{ptime}:{text[:80]}"
                 sns_uid = hashlib.sha1(uid_src.encode("utf-8")).hexdigest()[:20]
                 cur_ins = conn.execute(
                     """
-                    INSERT OR IGNORE INTO moments (
+                    INSERT INTO moments (
                         wxid, sns_uid, author_nickname, create_time, time_text,
                         content, comments_json, media_json, archived, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, '[]', ?, 0, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                    ON CONFLICT(wxid, sns_uid) DO UPDATE SET
+                        comments_json = excluded.comments_json,
+                        archived = CASE WHEN moments.comments_json != excluded.comments_json THEN 0 ELSE moments.archived END
+                    WHERE moments.comments_json != excluded.comments_json
                     """,
                     (
                         author,
                         sns_uid,
-                        str(p.get("nickname") or ""),
+                        p["nickname"],
                         ptime,
-                        str(p.get("timeText") or dt.datetime.fromtimestamp(ptime).strftime("%Y-%m-%d %H:%M")),
+                        p["timeText"] or (dt.datetime.fromtimestamp(ptime).strftime("%Y-%m-%d %H:%M") if ptime > 0 else ""),
                         text,
+                        comments_json,
                         json.dumps(media, ensure_ascii=False),
                         ts_now,
                     ),
                 )
-                inserted += cur_ins.rowcount
-        return {"status": "ok", "inserted": inserted, "scanned_posts": len(posts)}
+                if cur_ins.rowcount > 0:
+                    inserted += cur_ins.rowcount
+                    conn.execute("DELETE FROM archive_batches WHERE wxid = ?", (author,))
+        return {
+            "status": "ok",
+            "inserted": inserted,
+            "with_interactions": interactions_enriched,
+            "scanned_posts": len(normalized_posts),
+        }
     except Exception as exc:
         return {"status": "skipped", "reason": str(exc)[:180], "inserted": 0}
     finally:
@@ -594,7 +707,9 @@ def _sync_worker(
                 "SELECT wxid FROM customers WHERE is_demo = 0 AND role NOT IN ('colleague', 'ignored')"
             ).fetchall()
         }
-        sns_result = _sync_moments(conn, mods, known_wxids, since_ts=default_since_ts)
+        sns_result = _sync_moments(
+            conn, mods, known_wxids, since_ts=default_since_ts, contacts_map=contacts_map
+        )
 
         coverage = "partial" if export_failures > 0 else "ok"
         with conn:

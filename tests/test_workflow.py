@@ -197,6 +197,76 @@ class WorkflowTest(unittest.TestCase):
             migrated.execute("UPDATE customers SET notion_dirty=0,notion_page_id='abc'")
             self.assertEqual(migrated.execute('SELECT revision FROM customers').fetchone()[0],2)
 
+    def test_v2_to_v3_persona_trigger_and_long_term_stats(self):
+        v2_path = self.path.with_name('v2_existing.db')
+        v2_schema = '\n'.join(
+            line for line in db.SCHEMA_SQL.splitlines()
+            if 'social_relations' not in line and 'moments_profile' not in line
+        )
+        raw = sqlite3.connect(v2_path)
+        raw.executescript(v2_schema)
+        db.workflow.migrate(raw)
+        raw.execute("INSERT INTO customers(wxid,customer_name,created_at,updated_at) VALUES('u1','测试先生','2026-12-01','2026-12-01')")
+        raw.execute('PRAGMA user_version=2')
+        raw.commit()
+        raw.close()
+
+        with contextlib.closing(db.connect_db(v2_path)) as migrated:
+            self.assertEqual(migrated.execute('PRAGMA user_version').fetchone()[0], 3)
+            with migrated:
+                migrated.execute("UPDATE customers SET notion_dirty=0, feishu_dirty=0 WHERE wxid='u1'")
+                migrated.execute("UPDATE customers SET social_relations='爱人共同决策', moments_profile='周末露营高频' WHERE wxid='u1'")
+            rev, nd, fd = migrated.execute(
+                "SELECT revision, notion_dirty, feishu_dirty FROM customers WHERE wxid='u1'"
+            ).fetchone()
+            self.assertEqual((rev, nd, fd), (2, 1, 1))
+
+        with self.c:
+            self.c.execute("""INSERT INTO messages(wxid,msg_uid,create_time,time_text,direction,msg_type,content,archived,created_at)
+                VALUES ('a','lt1',1733059800,'2026-12-01 20:10:00','peer','text','晚上有空看方案',1,'2026-12-01'),
+                       ('a','lt2',1733233200,'2026-12-03 20:20:00','peer','voice','[语音转写] 周末带家人看车',0,'2026-12-03')""")
+            self.c.execute("""INSERT INTO moments(wxid,sns_uid,create_time,time_text,content,comments_json,archived,created_at)
+                VALUES ('a','sns1',1733220000,'2026-12-03 16:40','湖边露营',?,0,'2026-12-03')""",
+                (json.dumps({'location': '滴水湖', 'likes': ['家属A', '老车主B'],
+                             'comments': [{'author': '家属A', 'text': '空间要大'}]}, ensure_ascii=False),))
+        batch = self.cli('pending-archive')['contacts'][0]
+        stats = batch['long_term_stats']
+        self.assertEqual(stats['moments_total'], 1)
+        self.assertEqual(stats['moments_likes_total'], 2)
+        self.assertEqual(stats['top_moments_interactors'][0]['name'], '家属A')
+        self.assertTrue(any('20:00' in h for h in stats['peak_hours']))
+        self.cli('apply-archive', payload={'profiles': [{
+            'wxid': 'a', 'batch_id': batch['batch_id'],
+            'social_relations': '家属A共同拍板，老车主B推荐',
+            'moments_profile': '常去滴水湖露营',
+            'archived_message_ids': [m['id'] for m in batch['new_messages']],
+            'archived_moment_ids': [m['id'] for m in batch['new_moments']],
+        }]})
+        saved = self.c.execute("SELECT social_relations, moments_profile FROM customers WHERE wxid='a'").fetchone()
+        self.assertEqual(tuple(saved), ('家属A共同拍板，老车主B推荐', '常去滴水湖露营'))
+
+    def test_weflow_bridge_moments_interaction_anonymization(self):
+        import weflow_bridge as wb
+        contacts_map = {
+            'wxid_spouse': {'remark': '家属备注', 'nickname': '昵称A'},
+            'wxid_owner': {'remark': '', 'nickname': '老车主昵称'},
+        }
+        likes = [
+            {'from_username': 'wxid_spouse', 'from_nickname': ''},
+            {'from_username': 'wxid_stranger_123', 'from_nickname': ''},
+        ]
+        comments = [
+            {'from_username': 'wxid_owner', 'from_nickname': '', 'to_username': 'wxid_spouse', 'to_nickname': '',
+             'text': '外放电露营很实用', 'create_time': 1733220600},
+        ]
+        encoded = wb._format_sns_interactions(likes, comments, '滴水湖', 'wxid_author', contacts_map)
+        self.assertNotIn('wxid_', encoded)
+        parsed = db.parse_moment_interactions(encoded)
+        self.assertEqual(parsed['location'], '滴水湖')
+        self.assertEqual(parsed['likes'], ['家属备注', '共同好友'])
+        self.assertEqual(parsed['comments'][0]['author'], '老车主昵称')
+        self.assertEqual(parsed['comments'][0]['reply_to'], '家属备注')
+
 
 if __name__ == '__main__':
     unittest.main()

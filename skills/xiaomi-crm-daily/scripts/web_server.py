@@ -169,7 +169,8 @@ def _task_history(conn: sqlite3.Connection, view: str, search: str) -> list[dict
         rows = conn.execute("""
             SELECT t.*, c.customer_code, c.wx_remark, c.intent_model, c.intent_color, c.intent_level,
                    c.sales_stage, c.awaiting_reply_status, c.last_contact_at,
-                   c.persona_tags, c.comm_habits, c.hobbies_interests
+                   c.persona_tags, c.comm_habits, c.hobbies_interests,
+                   c.social_relations, c.moments_profile, c.moments_insights
               FROM followup_tasks t JOIN customers c USING (wxid)
              WHERE c.role='customer' AND t.status=? AND
                    (t.customer_name LIKE ? OR t.suggested_action LIKE ? OR c.wx_remark LIKE ? OR c.intent_model LIKE ?)
@@ -495,10 +496,15 @@ class CrmRequestHandler(BaseHTTPRequestHandler):
             d["image_url"] = f"/api/media/{m['id']}?kind=media" if self._media_path(m, "media") else ""
             del d["voice_wav_path"], d["media_path"]
             messages.append(d)
-        moments = [dict(r) for r in conn.execute(
-            "SELECT id, time_text, content, comments_json, media_json FROM moments WHERE wxid = ? ORDER BY create_time DESC LIMIT 20",
+        moments = []
+        for r in conn.execute(
+            "SELECT id, time_text, content, comments_json, media_json FROM moments WHERE wxid = ? ORDER BY create_time DESC LIMIT 25",
             (wxid,),
-        )]
+        ):
+            item = dict(r)
+            item["interactions"] = crm_db.parse_moment_interactions(r["comments_json"])
+            moments.append(item)
+        long_term_stats = crm_db.compute_customer_long_term_stats(conn, wxid)
         tasks, commitments = [], []
         if cust["role"] == "customer":
             tasks = [dict(r) for r in conn.execute("""
@@ -506,8 +512,8 @@ class CrmRequestHandler(BaseHTTPRequestHandler):
                  ORDER BY CASE status WHEN '待处理' THEN 0 ELSE 1 END, followup_date ASC, id DESC
             """, (wxid,))]
             commitments = crm_db.get_commitments(conn, wxid)
-        return {"success": True, "customer": dict(cust), "messages": messages, "moments": moments,
-                "tasks": tasks, "commitments": commitments}
+        return {"success": True, "customer": dict(cust), "long_term_stats": long_term_stats,
+                "messages": messages, "moments": moments, "tasks": tasks, "commitments": commitments}
 
     def _media_path(self, row: sqlite3.Row, kind: str) -> pathlib.Path | None:
         if kind not in ("media", "voice"):

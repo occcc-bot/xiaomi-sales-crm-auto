@@ -106,8 +106,8 @@ class CloudTest(unittest.TestCase):
 
     def customer(self, wxid=WX, role='customer', demo=0):
         self.execute("""INSERT INTO customers(wxid, role, is_demo, customer_name, wx_remark, profile_notes,
-                         persona_tags, persona_summary, moments_insights, created_at, updated_at)
-                         VALUES (?,?,?,?,?,'private-notes','private-tag','private-persona','private-insight','t','t')""",
+                         persona_tags, social_relations, moments_profile, persona_summary, moments_insights, created_at, updated_at)
+                         VALUES (?,?,?,?,?,'private-notes','private-tag','private-social','private-mprofile','private-persona','private-insight','t','t')""",
                      (wxid, role, demo, wxid, f'备注 {wxid}'))
         return self.conn.execute('SELECT customer_code FROM customers WHERE wxid=?', (wxid,)).fetchone()[0]
 
@@ -188,7 +188,7 @@ class CloudTest(unittest.TestCase):
         crm_db.set_settings(self.conn, {'cloud_include_persona': '1', 'cloud_include_wxid': '1'})
         self.synced(cloud.sync_feishu(self.path), 1, 1)
         text = json.dumps(self.calls)
-        for allowed in (WX, 'private-tag', 'private-insight', 'private-notes'):
+        for allowed in (WX, 'private-tag', 'private-social', 'private-mprofile', 'private-insight', 'private-notes'):
             self.assertIn(allowed, text)
         for secret in ('private-chat', 'private-post', 'private-evidence'):
             self.assertNotIn(secret, text)

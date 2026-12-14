@@ -76,7 +76,8 @@ def migrate(conn):
             fields = sorted(k for k in columns if not k.startswith(('feishu_', 'notion_'))
                             and k not in ('revision', 'status_dirty', 'customer_code', 'created_at', 'updated_at'))
             changed = ' OR '.join(f'NEW.{k} IS NOT OLD.{k}' for k in fields)
-            conn.execute(f'''CREATE TRIGGER IF NOT EXISTS {table}_business_revision
+            conn.execute(f'DROP TRIGGER IF EXISTS {table}_business_revision')
+            conn.execute(f'''CREATE TRIGGER {table}_business_revision
                 AFTER UPDATE OF {','.join(fields)} ON {table} WHEN {changed}
                 BEGIN UPDATE {table} SET revision=revision+1, feishu_dirty=1, notion_dirty=1
                 WHERE rowid=NEW.rowid; END''')
@@ -205,14 +206,56 @@ def import_records(conn, path, refresh_stats):
             rows = (json.loads(line) for line in source if line.strip())
         elif path.suffix.lower() == '.json':
             data = json.load(source)
-            rows = data['messages'] if isinstance(data, dict) else data
+            if isinstance(data, dict):
+                rows = list(data.get('messages', []))
+                for m in data.get('moments', []):
+                    rows.append({**m, 'record_type': 'moment'} if isinstance(m, dict) else m)
+            else:
+                rows = data
         else:
             raise ValueError('支持 UTF-8 JSON、JSONL 和 CSV')
-        inserted = skipped = 0
+        inserted = skipped = moments_inserted = 0
         touched = set()
         with conn:
             for n, row in enumerate(rows, 1):
+                if not isinstance(row, dict):
+                    raise ValueError(f'第 {n} 条记录格式错误')
                 wxid = str(row.get('contact_id') or row.get('wxid') or '').strip()
+                is_moment = row.get('record_type') == 'moment' or 'sns_uid' in row or 'moment_id' in row
+                if is_moment:
+                    sns_uid = str(row.get('sns_uid') or row.get('moment_id') or '').strip()
+                    content = row.get('content', '')
+                    if not wxid or not sns_uid or not isinstance(content, str):
+                        raise ValueError(f'第 {n} 条动态缺少有效联系人、动态 ID 或正文')
+                    when = dt.datetime.fromisoformat(row.get('timestamp') or row.get('time_text') or '')
+                    if when.tzinfo:
+                        when = when.astimezone().replace(tzinfo=None)
+                    raw_comments = row.get('comments_json', row.get('interactions'))
+                    if raw_comments is None and ('likes' in row or 'comments' in row or 'location' in row):
+                        raw_comments = {k: row[k] for k in ('likes', 'comments', 'location') if k in row}
+                    comments_str = (raw_comments if isinstance(raw_comments, str)
+                                    else json.dumps(raw_comments if raw_comments is not None else [], ensure_ascii=False))
+                    raw_media = row.get('media_json', row.get('media', []))
+                    media_str = raw_media if isinstance(raw_media, str) else json.dumps(raw_media, ensure_ascii=False)
+                    conn.execute("""INSERT INTO customers(wxid,role,customer_name,created_at,updated_at)
+                        VALUES(?,'pending',?,?,?) ON CONFLICT(wxid) DO NOTHING""",
+                        (wxid, row.get('contact_name') or row.get('author_nickname') or '', now(), now()))
+                    result = conn.execute("""INSERT INTO moments(
+                            wxid,sns_uid,author_nickname,create_time,time_text,content,comments_json,media_json,archived,created_at)
+                        SELECT ?,?,?,?,?,?,?,?,0,?
+                        WHERE EXISTS(SELECT 1 FROM customers WHERE wxid=? AND is_demo=0 AND role NOT IN ('ignored','colleague'))
+                        ON CONFLICT(wxid,sns_uid) DO UPDATE SET
+                            comments_json=excluded.comments_json,
+                            archived=CASE WHEN moments.comments_json!=excluded.comments_json THEN 0 ELSE moments.archived END
+                        WHERE moments.comments_json!=excluded.comments_json""",
+                        (wxid, sns_uid, str(row.get('author_nickname') or row.get('contact_name') or ''),
+                         int(when.timestamp()), when.isoformat(sep=' ', timespec='minutes'),
+                         content, comments_str, media_str, now(), wxid))
+                    if result.rowcount:
+                        moments_inserted += 1
+                    else:
+                        skipped += 1
+                    continue
                 uid = str(row.get('message_id') or row.get('msg_uid') or '').strip()
                 direction = row.get('direction') or {'customer':'peer','sales':'me'}.get(row.get('sender'))
                 if not wxid or not uid or direction not in ('me','peer') or not isinstance(row.get('content'), str):
@@ -233,7 +276,7 @@ def import_records(conn, path, refresh_stats):
             for wxid in touched:
                 refresh_stats(conn, wxid)
             conn.execute("INSERT OR REPLACE INTO sync_state(key,value,updated_at) VALUES ('last_attempt_status','file_imported',?)", (now(),))
-        return {'inserted':inserted, 'skipped':skipped, 'contacts':len(touched)}
+        return {'inserted':inserted, 'skipped':skipped, 'moments_inserted':moments_inserted, 'contacts':len(touched)}
 
 
 def begin_run(conn):

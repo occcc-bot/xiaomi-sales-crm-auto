@@ -99,7 +99,9 @@ CREATE TABLE IF NOT EXISTS customers (
     profile_notes            TEXT NOT NULL DEFAULT '',        -- 补充画像纪要
     persona_tags             TEXT NOT NULL DEFAULT '',        -- 人物画像标签（顿号分隔，如：数码极客、二胎宝爸、参数党）
     occupation_family        TEXT NOT NULL DEFAULT '',        -- 职业背景与家庭结构
+    social_relations         TEXT NOT NULL DEFAULT '',        -- 人际关系与社交圈（配偶/父母共同决策、老车主熟人转介绍网等）
     hobbies_interests        TEXT NOT NULL DEFAULT '',        -- 兴趣爱好与生活方式（从长期聊天+朋友圈沉淀）
+    moments_profile          TEXT NOT NULL DEFAULT '',        -- 朋友圈活跃度与生活轨迹（发圈频率、打卡场景与互动圈层）
     comm_habits              TEXT NOT NULL DEFAULT '',        -- 作息活跃时段与沟通偏好（如：晚20点后活跃，偏好直接给数据）
     decision_style           TEXT NOT NULL DEFAULT '',        -- 性格特征与决策风格（如：理性技术流，重性价比与家人认可）
     persona_summary          TEXT NOT NULL DEFAULT '',        -- 立体人物侧写与销售相处心法（长期累积）
@@ -231,7 +233,9 @@ CUSTOMER_UPDATABLE_FIELDS = [
     "profile_notes",
     "persona_tags",
     "occupation_family",
+    "social_relations",
     "hobbies_interests",
+    "moments_profile",
     "comm_habits",
     "decision_style",
     "persona_summary",
@@ -240,11 +244,13 @@ CUSTOMER_UPDATABLE_FIELDS = [
 
 
 def _ensure_migrations(conn: sqlite3.Connection) -> None:
-    """对旧版本库平滑补齐新增列（如飞书同步字段、演示数据标识、用户画像与待分类原因）。"""
+    """对旧版本库平滑补齐新增列（如飞书同步字段、演示数据标识、用户画像与人际/朋友圈维度）。"""
     migrations = [
         ("customers", "persona_tags", "TEXT NOT NULL DEFAULT ''"),
         ("customers", "occupation_family", "TEXT NOT NULL DEFAULT ''"),
+        ("customers", "social_relations", "TEXT NOT NULL DEFAULT ''"),
         ("customers", "hobbies_interests", "TEXT NOT NULL DEFAULT ''"),
+        ("customers", "moments_profile", "TEXT NOT NULL DEFAULT ''"),
         ("customers", "comm_habits", "TEXT NOT NULL DEFAULT ''"),
         ("customers", "decision_style", "TEXT NOT NULL DEFAULT ''"),
         ("customers", "persona_summary", "TEXT NOT NULL DEFAULT ''"),
@@ -269,14 +275,14 @@ def connect_db(db_path: pathlib.Path) -> sqlite3.Connection:
     conn = sqlite3.connect(str(db_path), timeout=15.0)
     try:
         conn.row_factory = sqlite3.Row
-        legacy = conn.execute('PRAGMA user_version').fetchone()[0] < 2
+        legacy = conn.execute('PRAGMA user_version').fetchone()[0] < 3
         if legacy and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='customers'").fetchone():
             workflow.backup(db_path)
         conn.executescript(SCHEMA_SQL)
         if legacy:
             _ensure_migrations(conn)
             workflow.migrate(conn)
-            conn.execute('PRAGMA user_version=2')
+            conn.execute('PRAGMA user_version=3')
     except BaseException:
         conn.close()
         raise
@@ -353,6 +359,193 @@ def refresh_contact_stats(conn: sqlite3.Connection, wxid: str) -> None:
     )
 
 
+def parse_moment_interactions(raw_json: str | Any) -> dict[str, Any]:
+    """解析 moments.comments_json，统一返回 {'likes': [str], 'comments': [dict], 'location': str}。"""
+    result: dict[str, Any] = {"likes": [], "comments": [], "location": ""}
+    if not raw_json:
+        return result
+    data = raw_json
+    if isinstance(raw_json, str):
+        try:
+            data = json.loads(raw_json)
+        except (json.JSONDecodeError, TypeError):
+            return result
+    raw_likes: list[Any] = []
+    raw_comments: list[Any] = []
+    if isinstance(data, dict):
+        raw_likes = data.get("likes") or []
+        raw_comments = data.get("comments") or []
+        result["location"] = str(data.get("location") or "").strip()
+    elif isinstance(data, list):
+        for item in data:
+            if isinstance(item, dict) and str(item.get("type") or "") in ("1", "like"):
+                raw_likes.append(item)
+            else:
+                raw_comments.append(item)
+
+    seen_likes: set[str] = set()
+    for item in raw_likes:
+        if isinstance(item, str):
+            name = item.strip()
+        elif isinstance(item, dict):
+            name = str(item.get("name") or item.get("author") or item.get("from_nickname") or "").strip()
+        else:
+            name = ""
+        if name and name not in seen_likes:
+            seen_likes.add(name)
+            result["likes"].append(name)
+
+    for item in raw_comments:
+        if not isinstance(item, dict):
+            continue
+        author = str(item.get("author") or item.get("name") or item.get("from_nickname") or "").strip()
+        reply_to = str(item.get("reply_to") or item.get("to_nickname") or "").strip()
+        text = str(item.get("text") or item.get("content") or "").strip()
+        time_str = str(item.get("time") or item.get("time_text") or "").strip()
+        if not time_str and item.get("create_time"):
+            try:
+                time_str = dt.datetime.fromtimestamp(int(item["create_time"])).strftime("%m-%d %H:%M")
+            except (TypeError, ValueError, OSError):
+                time_str = ""
+        if author or text:
+            result["comments"].append({
+                "author": author or "熟人好友",
+                "reply_to": reply_to,
+                "text": text,
+                "time": time_str,
+            })
+    return result
+
+
+def compute_customer_long_term_stats(conn: sqlite3.Connection, wxid: str) -> dict[str, Any]:
+    """聚合客户的长期聊天活跃规律与朋友圈熟人互动圈，供归档/参谋子代理和前端画像视图使用。"""
+    cust_row = conn.execute(
+        "SELECT customer_name, wx_remark, wx_nickname FROM customers WHERE wxid = ?",
+        (wxid,),
+    ).fetchone()
+    self_names = {
+        str(cust_row[k] or "").strip()
+        for k in ("customer_name", "wx_remark", "wx_nickname")
+        if cust_row and str(cust_row[k] or "").strip()
+    }
+
+    msg_rows = conn.execute(
+        "SELECT create_time, time_text, direction, msg_type FROM messages WHERE wxid = ? ORDER BY create_time ASC, id ASC",
+        (wxid,),
+    ).fetchall()
+    total_messages = len(msg_rows)
+    customer_messages = 0
+    sales_messages = 0
+    voice_messages = 0
+    active_dates: set[str] = set()
+    hour_buckets: dict[int, int] = {}
+    valid_ts: list[int] = []
+    first_contact_at = ""
+    last_contact_at = ""
+
+    for m in msg_rows:
+        t_text = str(m["time_text"] or "").strip()
+        cts = int(m["create_time"] or 0)
+        if cts > 86400:
+            valid_ts.append(cts)
+        if len(t_text) >= 10 and t_text[4:5] == "-" and t_text[7:8] == "-":
+            day_part = t_text[:10]
+            active_dates.add(day_part)
+            if not first_contact_at:
+                first_contact_at = day_part
+            last_contact_at = t_text[:16]
+        if m["msg_type"] == "voice":
+            voice_messages += 1
+        if m["direction"] == "peer":
+            customer_messages += 1
+            hour: int | None = None
+            if len(t_text) >= 13 and t_text[11:13].isdigit():
+                hour = int(t_text[11:13])
+            elif cts > 86400:
+                try:
+                    hour = dt.datetime.fromtimestamp(cts).hour
+                except (ValueError, OSError):
+                    hour = None
+            if hour is not None and 0 <= hour <= 23:
+                bucket = (hour // 2) * 2
+                hour_buckets[bucket] = hour_buckets.get(bucket, 0) + 1
+        else:
+            sales_messages += 1
+
+    span_days = 0
+    if len(valid_ts) >= 2:
+        span_days = max(1, int((max(valid_ts) - min(valid_ts)) // 86400) + 1)
+    elif active_dates:
+        try:
+            d_min = dt.date.fromisoformat(min(active_dates))
+            d_max = dt.date.fromisoformat(max(active_dates))
+            span_days = (d_max - d_min).days + 1
+        except ValueError:
+            span_days = len(active_dates)
+
+    sorted_buckets = sorted(hour_buckets.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+    peak_hours = [f"{b:02d}:00–{b + 2:02d}:00 ({cnt}条)" for b, cnt in sorted_buckets]
+
+    sns_rows = conn.execute(
+        "SELECT time_text, content, comments_json FROM moments WHERE wxid = ? ORDER BY create_time DESC, id DESC",
+        (wxid,),
+    ).fetchall()
+    moments_total = len(sns_rows)
+    latest_moment_at = str(sns_rows[0]["time_text"] or "")[:16] if sns_rows else ""
+    moments_likes_total = 0
+    moments_comments_total = 0
+    interactors: dict[str, dict[str, int]] = {}
+    locations: list[str] = []
+
+    for s in sns_rows:
+        parsed = parse_moment_interactions(s["comments_json"])
+        loc = parsed["location"]
+        if loc and loc not in locations and len(locations) < 4:
+            locations.append(loc)
+        for liker in parsed["likes"]:
+            moments_likes_total += 1
+            if liker not in self_names:
+                slot = interactors.setdefault(liker, {"likes": 0, "comments": 0})
+                slot["likes"] += 1
+        for cm in parsed["comments"]:
+            moments_comments_total += 1
+            author = cm["author"]
+            if author and author not in self_names:
+                slot = interactors.setdefault(author, {"likes": 0, "comments": 0})
+                slot["comments"] += 1
+
+    ranked_interactors = sorted(
+        (
+            {
+                "name": name,
+                "interactions": counts["likes"] + counts["comments"],
+                "likes": counts["likes"],
+                "comments": counts["comments"],
+            }
+            for name, counts in interactors.items()
+        ),
+        key=lambda item: (-item["interactions"], -item["comments"], item["name"]),
+    )[:5]
+
+    return {
+        "first_contact_at": first_contact_at,
+        "last_contact_at": last_contact_at,
+        "span_days": span_days,
+        "active_days": len(active_dates),
+        "total_messages": total_messages,
+        "customer_messages": customer_messages,
+        "sales_messages": sales_messages,
+        "voice_messages": voice_messages,
+        "peak_hours": peak_hours,
+        "moments_total": moments_total,
+        "latest_moment_at": latest_moment_at,
+        "moments_likes_total": moments_likes_total,
+        "moments_comments_total": moments_comments_total,
+        "top_moments_interactors": ranked_interactors,
+        "frequent_locations": locations,
+    }
+
+
 def query_view(conn: sqlite3.Connection, view: str, search: str = "") -> list[dict[str, Any]]:
     today = today_str()
     stale_ts = int(dt.datetime.now().timestamp()) - 7 * 86400
@@ -375,7 +568,8 @@ def query_view(conn: sqlite3.Connection, view: str, search: str = "") -> list[di
         sql = f"""
             SELECT t.*, c.customer_code, c.wx_remark, c.intent_model, c.intent_color, c.intent_level,
                    c.sales_stage, c.awaiting_reply_status, c.last_contact_at,
-                   c.persona_tags, c.comm_habits, c.hobbies_interests
+                   c.persona_tags, c.comm_habits, c.hobbies_interests,
+                   c.social_relations, c.moments_profile, c.moments_insights
               FROM followup_tasks t
               LEFT JOIN customers c ON c.wxid = t.wxid
              WHERE {' AND '.join(where)}
@@ -486,12 +680,14 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
             "ai_confidence": "高",
             "moments_insights": "今早晒一家三口湖边露营，吐槽老宝马3系后备箱装不下露营推车",
             "profile_notes": "本人对 SU7 Max 动力与底盘非常认可，卡点在爱人未上车体验且担心碰撞安全。",
-            "persona_tags": "已婚有娃、户外露营控、操控玩家、重视家人感受",
-            "occupation_family": "家庭用车，周末家庭出行频繁",
-            "hobbies_interests": "精致露营、自驾游、汽车机械素质与驾驶质感",
-            "comm_habits": "下午 16:00–17:00 及周末早晨活跃，习惯发语音沟通，语气随和重情面",
-            "decision_style": "体验驱动+家庭共识型，自己已心动但必须拿到爱人安全认可才会拍板",
-            "persona_summary": "顾家且懂车的增换购车主。切忌单向催他本人下定，多从『带嫂子孩子露营的空间便利与主动安全冗余』切入，到店试驾建议备好儿童安全座椅和热饮。",
+            "persona_tags": "已婚有娃、户外露营控、操控玩家、老车主熟人圈",
+            "occupation_family": "互联网研发主管，已婚育有一子（6岁），周末高频全家出游",
+            "social_relations": "爱人林敏共同握有购车否决权；好友『周凯』系本店 SU7 Max 老车主（朋友圈多次互动推荐小米外放电与底盘）",
+            "hobbies_interests": "精致湖畔露营、亲子骑行、公路自驾、看重机械素质与底盘调校",
+            "moments_profile": "周均 2 条朋友圈，集中在周末亲子露营与户外装备打卡；爱人林敏与老车主周凯高频点赞评论",
+            "comm_habits": "工作日 16:00–18:00 及周末上午活跃，长段表达习惯发语音，语气随和重情面",
+            "decision_style": "体验驱动 + 家庭共识型：本人已高度认可驾驶质感，必须拿到爱人对安全与后排舒适度的认可才会锁单",
+            "persona_summary": "顾家且懂车的增换购车主，又有 SU7 老车主周凯背书。切忌单向催他本人下定，多从『带嫂子孩子露营的外放电便利 + 铠甲笼式车身安全冗余』切入，周末复试提前备好儿童安全座椅和热饮。",
         },
         {
             "wxid": "demo_wxid_li",
@@ -522,8 +718,16 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
             "next_followup_label": "今天上午",
             "ai_suggestion": "发送首付15万3年期金融明细表促锁单",
             "ai_confidence": "高",
-            "moments_insights": "昨晚点赞了小米汽车霞光紫实拍图，购车意愿极强",
+            "moments_insights": "晒出展厅霞光紫 YU7 实拍图配文『越看越心动』，闺蜜苏苏留言催提车兜风",
             "profile_notes": "试驾完自动泊车当场表示满意，昨晚主动问 15 万首付月供明细，准锁单客户。",
+            "persona_tags": "独立拍板、颜值与防晒控、精算月供、普拉提达人",
+            "occupation_family": "财务咨询合伙人，育有一女（小学阶段），家里保留老奥迪 Q3，本次系本人增购",
+            "social_relations": "独立决策无需配偶审批；闺蜜『苏苏』与同事『陈姐』在朋友圈积极夸赞霞光紫配色，具备闺蜜圈转介绍潜力",
+            "hobbies_interests": "普拉提塑形、精品手冲咖啡、女儿钢琴伴学、注重夏日防晒与车内美妆收纳细节",
+            "moments_profile": "每周 2–3 条精致生活动态（普拉提馆、咖啡店、展厅看车实拍），晚间 20:00 后互动最密集",
+            "comm_habits": "白天会议密集少看微信，晚间 20:00–22:00 秒回；偏好清晰的数字表格对比（月供/总利息一目了然）",
+            "decision_style": "目标明确 + 财务精算型：外观与泊车体验过关后不纠结竞品，算清资金占用成本即果断下定",
+            "persona_summary": "高净值独立女性买家，感性选色（已锁死霞光紫）+ 理性算账。跟进方案务必把首付、月供、总利息列成清爽对照表，不必推销冗余参数。",
         },
         {
             "wxid": "demo_wxid_wang",
@@ -554,8 +758,16 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
             "next_followup_label": "今天下午",
             "ai_suggestion": "同步第二家精品车商复评结果+置换补贴",
             "ai_confidence": "高",
-            "moments_insights": "前天发高速堵车照片感叹开长途腰酸",
+            "moments_insights": "前天发跨城高速拥堵照片感叹开长途腰酸，球友老郑评论安利高速 NOA 智驾",
             "profile_notes": "全款购车，只要凯美瑞置换价接近 9.5 万即可下定。",
+            "persona_tags": "城际高频通勤、智驾刚需、全款务实派、羽毛球球友圈",
+            "occupation_family": "制造业供应链经理，每周固定两趟跨城高速巡厂，年均里程超 3 万公里",
+            "social_relations": "本人全权拍板；羽毛球球友『老郑』是新能源智驾重度用户，在评论区多次正向强化高速领航体验",
+            "hobbies_interests": "羽毛球俱乐部双打、长途高速驾驶减负、关注能耗成本与二手车残值",
+            "moments_profile": "发圈频率适中（每月 3–4 条），多为城际高速路况吐槽与球馆打卡，互动圈以球友和同行老友为主",
+            "comm_habits": "午休 13:30–15:00 回复最及时，说话直爽不绕弯，讨厌虚报价格拉扯",
+            "decision_style": "实用主义算总账型：对 SU7 Pro 续航和高速 NOA 已完全认可，只卡旧车置换净差价",
+            "persona_summary": "典型高里程油换电刚需客。不用再讲外观加速，直接把『精品车商复评高价 + 官方置换权益 + 年省油费账单』合并报出实付净差价即可临门一脚。",
         },
         {
             "wxid": "demo_wxid_chen",
@@ -586,8 +798,16 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
             "next_followup_label": "昨天（已逾期）",
             "ai_suggestion": "发送新能源绿牌申领流程+确认明日试驾",
             "ai_confidence": "中",
-            "moments_insights": "全屋米家智能家居重度用户，晒过新房装修米家面板",
+            "moments_insights": "晒新房全屋米家智能面板联动视频，未婚妻小雅评论『就差一台能连米家的车啦』",
             "profile_notes": "已超过 7 天未互动，且预约了明天试驾，需立即提醒确认。",
+            "persona_tags": "资深米粉、全屋米家极客、婚房首购、夜跑自律党",
+            "occupation_family": "嵌入式软件工程师，近期刚完成婚房装修筹备婚礼，购置人生第一台车",
+            "social_relations": "本人主导技术选型，未婚妻『小雅』对米家互联与橄榄绿颜值非常支持（明日可邀约同来试乘）",
+            "hobbies_interests": "全屋米家智能家居 DIY、10 公里夜跑、数码极客评测、城市周边周末出游",
+            "moments_profile": "热衷分享智能家居改造与运动打卡，评论区聚集未婚妻小雅及多位程序员好友",
+            "comm_habits": "下班后 18:30–21:00 活跃，喜欢图文流程一图流，对生态参数如数家珍",
+            "decision_style": "生态认同 + 流程确定性驱动：品牌认同感极高，只担心绿牌额度审批影响婚期用车节奏",
+            "persona_summary": "天然高好感度米粉客户。试驾时重点演示『人车家全生态（离家自动关灯/到家前开空调）』，并递上新能源绿牌线上申领时间轴消除牌照焦虑，顺带邀未婚妻小雅一起体验副驾。",
         },
         {
             "wxid": "demo_wxid_zhao",
@@ -618,8 +838,16 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
             "next_followup_label": "下周一",
             "ai_suggestion": "等客户下周一出差返回后邀约到店看实车色",
             "ai_confidence": "高",
-            "moments_insights": "定位外地出差中",
+            "moments_insights": "定位机场贵宾厅外地出差中；妈妈在评论区叮嘱『回来爸妈陪你去把车定下来』",
             "profile_notes": "明确告知下周一返回，期间勿频繁打扰。",
+            "persona_tags": "年轻首购、父母赞助首付、萌宠柯基主、高频差旅",
+            "occupation_family": "品牌公关策划，单身与父母同城，父母明确赞助首付支持买第一台代步车",
+            "social_relations": "母亲『赵妈妈』在朋友圈评论明确表态回来陪看车定车，属于核心出资支持人；闺蜜『可可』常一起遛狗探店",
+            "hobbies_interests": "养柯基犬（周末草坪遛狗）、网红展陈打卡、注重前风挡防晒与大化妆镜补光体验",
+            "moments_profile": "高频发圈达人（周均 4 条），常见机场差旅、咖啡探店与柯基日常，母亲和闺蜜几乎每条必评",
+            "comm_habits": "午间 11:00–13:00 碎片时间看微信，喜欢轻松有审美感的实拍图，反感出差期间连环催问",
+            "decision_style": "颜值种草 + 父母把关型：自己被流金粉种草，返程后带父母到店试乘稳妥感即可推进下定",
+            "persona_summary": "本周务必克制零打扰。下周一客户返程后，用流金粉实车自然光照片邀约她和爸妈一起到店，既展示防晒美妆细节，也向父母介绍主动安全与大厂品质。",
         },
         {
             "wxid": "demo_wxid_colleague",
@@ -756,9 +984,33 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
                 ),
             )
 
-        # 为张先生与李女士写入真实感聊天与语音转写、朋友圈样例
+        # 为 5 位演示客户写入跨多天的长期聊天、语音转写与带点赞评论的朋友圈动态
+        five_days_ago_dt = now - dt.timedelta(days=5)
+        three_days_ago_dt = now - dt.timedelta(days=3)
+        two_days_ago_dt = now - dt.timedelta(days=2)
+        twelve_days_ago_dt = now - dt.timedelta(days=12)
         t_base = int(yesterday_dt.replace(hour=16, minute=10).timestamp())
         demo_msgs = [
+            (
+                "demo_wxid_zhang",
+                "dm_0a",
+                int(five_days_ago_dt.replace(hour=16, minute=20).timestamp()),
+                five_days_ago_dt.strftime("%Y-%m-%d 16:20:00"),
+                "peer",
+                "text",
+                "你好，我朋友周凯刚提了你们的 SU7 Max，周末坐他的车去露营感觉底盘很稳，我想约这周试驾看看。",
+                "",
+            ),
+            (
+                "demo_wxid_zhang",
+                "dm_0b",
+                int(five_days_ago_dt.replace(hour=16, minute=24).timestamp()),
+                five_days_ago_dt.strftime("%Y-%m-%d 16:24:00"),
+                "me",
+                "text",
+                "欢迎张哥！周总的海湾蓝 SU7 Max 就是我交付的，帮您约好试驾车啦。",
+                "",
+            ),
             (
                 "demo_wxid_zhang",
                 "dm_1",
@@ -791,12 +1043,72 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
             ),
             (
                 "demo_wxid_li",
+                "dm_li_0",
+                int(three_days_ago_dt.replace(hour=20, minute=40).timestamp()),
+                three_days_ago_dt.strftime("%Y-%m-%d 20:40:00"),
+                "peer",
+                "text",
+                "今天带闺蜜去店里试了 YU7 Max 的自动泊车和防晒天幕，体验很惊喜，我回去算一下家里资金安排。",
+                "",
+            ),
+            (
+                "demo_wxid_li",
                 "dm_4",
                 t_base + 14700,
                 yesterday_dt.strftime("%Y-%m-%d 20:15:00"),
                 "peer",
                 "text",
                 "霞光紫的 YU7 Max 我决定要了，如果首付付 15 万、分 3 年期的话，月供和利息大概是多少？明天上午发我算一下。",
+                "",
+            ),
+            (
+                "demo_wxid_wang",
+                "dm_wang_1",
+                int(three_days_ago_dt.replace(hour=13, minute=50).timestamp()),
+                three_days_ago_dt.strftime("%Y-%m-%d 13:50:00"),
+                "peer",
+                "text",
+                "试完 SU7 Pro 的高速领航确实省心，我每周跑两趟城际高速太需要了。全款没问题，就看我这台凯美瑞混动你们能收多少。",
+                "",
+            ),
+            (
+                "demo_wxid_wang",
+                "dm_wang_2",
+                int(yesterday_dt.replace(hour=14, minute=10).timestamp()),
+                yesterday_dt.strftime("%Y-%m-%d 14:10:00"),
+                "peer",
+                "text",
+                "刚看到初评 8.9 万比我预期低了六千，能帮我再找精品车商复评一下吗？合适我这月就提。",
+                "",
+            ),
+            (
+                "demo_wxid_chen",
+                "dm_chen_1",
+                int(twelve_days_ago_dt.replace(hour=19, minute=35).timestamp()),
+                twelve_days_ago_dt.strftime("%Y-%m-%d 19:35:00"),
+                "peer",
+                "text",
+                "你好！我新房全屋装的都是米家智能家居，一直想买橄榄绿 SU7 Pro 做婚车代步，车机可以直接联动家里门锁和空调对吧？",
+                "",
+            ),
+            (
+                "demo_wxid_chen",
+                "dm_chen_2",
+                int(eight_days_ago_dt.replace(hour=18, minute=40).timestamp()),
+                eight_days_ago_dt.strftime("%Y-%m-%d 18:40:00"),
+                "peer",
+                "text",
+                "好嘞，那先帮我约下周试驾，另外我有点担心本地新能源绿牌额度申领会不会卡很久。",
+                "",
+            ),
+            (
+                "demo_wxid_zhao",
+                "dm_zhao_1",
+                int(yesterday_dt.replace(hour=11, minute=20).timestamp()),
+                yesterday_dt.strftime("%Y-%m-%d 11:20:00"),
+                "peer",
+                "text",
+                "流金粉那台 SU7 我爸妈也同意赞助首付啦！不过我刚飞外地出差，下周一才回来，等我回来约你带爸妈一起去店里看实车哈。",
                 "",
             ),
         ]
@@ -811,14 +1123,109 @@ def seed_demo_data(db_path: pathlib.Path) -> dict[str, Any]:
                 (wxid, uid, cts, ttxt, direc, mtype, body, wavp, ts_now),
             )
 
-        conn.execute(
-            """
-            INSERT OR REPLACE INTO moments (
-                wxid, sns_uid, author_nickname, create_time, time_text, content, archived, is_demo, created_at
-            ) VALUES (?, 'dsns_1', '示例客户 01', ?, ?, '周末带老婆孩子去湖边露营吹吹风⛺，就是老三系后备箱真塞不下露营车和天幕了😂', 1, 1, ?)
-            """,
-            ("demo_wxid_zhang", int(now.replace(hour=8, minute=15).timestamp()), f"{today} 08:15", ts_now),
-        )
+        demo_moments = [
+            (
+                "demo_wxid_zhang",
+                "dsns_1",
+                "示例客户 01",
+                int(now.replace(hour=8, minute=15).timestamp()),
+                f"{today} 08:15",
+                "周末带老婆孩子去湖边露营吹吹风⛺，就是老三系后备箱真塞不下露营车和天幕了😂",
+                {
+                    "location": "滴水湖露营基地",
+                    "likes": ["林敏（孩他妈）", "周凯-SU7车主", "老刘"],
+                    "comments": [
+                        {"author": "林敏（孩他妈）", "reply_to": "", "text": "下次换台装得下露营车、还能煮咖啡的车，不过安全第一哈！", "time": "08:26"},
+                        {"author": "周凯-SU7车主", "reply_to": "", "text": "早让你带嫂子去试 SU7 Max 了，前备箱+外放电露营真香", "time": "08:41"},
+                    ],
+                },
+            ),
+            (
+                "demo_wxid_zhang",
+                "dsns_1b",
+                "示例客户 01",
+                int(five_days_ago_dt.replace(hour=11, minute=30).timestamp()),
+                five_days_ago_dt.strftime("%Y-%m-%d 11:30"),
+                "陪儿子刷完滨江骑行道 15 公里🚴，小家伙体力比我还好！",
+                {
+                    "location": "滨江森林公园",
+                    "likes": ["林敏（孩他妈）", "周凯-SU7车主"],
+                    "comments": [
+                        {"author": "林敏（孩他妈）", "reply_to": "", "text": "晚上回家给你俩加鸡腿🍗", "time": "11:45"},
+                    ],
+                },
+            ),
+            (
+                "demo_wxid_li",
+                "dsns_2",
+                "示例客户 02",
+                int(two_days_ago_dt.replace(hour=20, minute=50).timestamp()),
+                two_days_ago_dt.strftime("%Y-%m-%d 20:50"),
+                "顺路去看了眼霞光紫的实车，灯光下这个紫调真的越看越心动✨ 防晒天幕对夏天太友好了",
+                {
+                    "location": "小米汽车旗舰中心",
+                    "likes": ["苏苏", "陈姐-财务", "朵朵妈"],
+                    "comments": [
+                        {"author": "苏苏", "reply_to": "", "text": "霞光紫跟你气质绝配！快提车带我兜风～", "time": "21:02"},
+                        {"author": "陈姐-财务", "reply_to": "", "text": "现在三年低息挺划算的，留着现金做理财更香", "time": "21:15"},
+                    ],
+                },
+            ),
+            (
+                "demo_wxid_wang",
+                "dsns_3",
+                "示例客户 03",
+                int(two_days_ago_dt.replace(hour=17, minute=45).timestamp()),
+                two_days_ago_dt.strftime("%Y-%m-%d 17:45"),
+                "每周两趟跨城高速又堵成红飘带，右脚踩得发麻，没高阶智驾开长途腰都要断了😮‍💨",
+                {
+                    "location": "沪宁高速服务区",
+                    "likes": ["老郑-球友", "阿强"],
+                    "comments": [
+                        {"author": "老郑-球友", "reply_to": "", "text": "赶紧换带高速 NOA 的电车，我现在跑高速轻松太多，周日球馆细聊！", "time": "18:03"},
+                    ],
+                },
+            ),
+            (
+                "demo_wxid_chen",
+                "dsns_4",
+                "示例客户 04",
+                int(five_days_ago_dt.replace(hour=21, minute=10).timestamp()),
+                five_days_ago_dt.strftime("%Y-%m-%d 21:10"),
+                "婚房全屋米家中枢网关 + 智能灯光窗帘联动终于全部调通！回家推门那一刻太治愈了🏠",
+                {
+                    "likes": ["小雅", "阿哲", "研发老周"],
+                    "comments": [
+                        {"author": "小雅", "reply_to": "", "text": "陈工辛苦啦❤️ 就差楼下停一台能喊小爱同学提前开空调的橄榄绿啦！", "time": "21:18"},
+                    ],
+                },
+            ),
+            (
+                "demo_wxid_zhao",
+                "dsns_5",
+                "示例客户 05",
+                int(yesterday_dt.replace(hour=10, minute=5).timestamp()),
+                yesterday_dt.strftime("%Y-%m-%d 10:05"),
+                "又要开启连轴转出差模式✈️ 想念家里的柯基小短腿了，下周一见！",
+                {
+                    "location": "虹桥国际机场 T2",
+                    "likes": ["赵妈妈", "可可", "总监Vivian"],
+                    "comments": [
+                        {"author": "赵妈妈", "reply_to": "", "text": "出差按时吃饭，下周回来爸妈陪你去把喜欢的流金粉新车定下来", "time": "10:19"},
+                        {"author": "可可", "reply_to": "", "text": "等你回来载我和修勾去草坪野餐🐶", "time": "10:35"},
+                    ],
+                },
+            ),
+        ]
+        for wxid, suid, nick, cts, ttxt, content, interactions in demo_moments:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO moments (
+                    wxid, sns_uid, author_nickname, create_time, time_text, content, comments_json, archived, is_demo, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?)
+                """,
+                (wxid, suid, nick, cts, ttxt, content, json.dumps(interactions, ensure_ascii=False), ts_now),
+            )
 
         for who, uid, hours, task, text, content in [
             ('li','dm_5','10:30','回复 15 万首付金融方案','好的，明早十点半前给您发月供对比。','发送月供与总利息对比'),
@@ -963,11 +1370,24 @@ def cmd_pending_archive(args: argparse.Namespace) -> None:
                       FROM messages
                      WHERE wxid = ? AND archived = 1
                      ORDER BY create_time DESC, id DESC
-                     LIMIT 8
+                     LIMIT 16
                     """,
                     (wxid,),
                 ).fetchall()
             ][::-1]
+            recent_archived_moments = [
+                dict(s)
+                for s in conn.execute(
+                    """
+                    SELECT time_text, content, comments_json
+                      FROM moments
+                     WHERE wxid = ? AND archived = 1
+                     ORDER BY create_time DESC, id DESC
+                     LIMIT 5
+                    """,
+                    (wxid,),
+                ).fetchall()
+            ]
             new_moments = [
                 dict(s)
                 for s in conn.execute(
@@ -980,6 +1400,7 @@ def cmd_pending_archive(args: argparse.Namespace) -> None:
                     (wxid,),
                 ).fetchall()
             ]
+            long_term_stats = compute_customer_long_term_stats(conn, wxid)
             conn.execute('INSERT INTO archive_batches VALUES(?,?,?,?,?,?)',
                          (batch_id, wxid, cust['revision'], json.dumps([m['id'] for m in new_msgs]),
                           json.dumps([m['id'] for m in new_moments]), now_iso()))
@@ -988,7 +1409,9 @@ def cmd_pending_archive(args: argparse.Namespace) -> None:
                     "batch_id": batch_id,
                     "wxid": wxid,
                     "existing_profile": agent_profile(cust),
+                    "long_term_stats": long_term_stats,
                     "recent_history_context": recent_history,
+                    "recent_archived_moments": recent_archived_moments,
                     "new_messages": new_msgs,
                     "new_moments": new_moments,
                 }
@@ -1126,6 +1549,7 @@ def cmd_advisor_context(args: argparse.Namespace) -> None:
             candidates.append(
                 {
                     "profile": agent_profile(c),
+                    "long_term_stats": compute_customer_long_term_stats(conn, wxid),
                     "commitments": get_commitments(conn, wxid),
                     "days_since_last_contact": days_since_contact,
                     "open_tasks": open_tasks,

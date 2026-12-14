@@ -154,13 +154,23 @@ class _Export:
         else:
             rows = json.load(source)
             if isinstance(rows, dict):
-                rows = rows.get('messages', [rows])
+                if 'messages' in rows or 'moments' in rows:
+                    msgs = rows.get('messages', [])
+                    moments = rows.get('moments', [])
+                    if not isinstance(msgs, list) or not isinstance(moments, list):
+                        raise InboxError('需要消息数组')
+                    rows = [*msgs, *({**m, 'record_type': 'moment'} if isinstance(m, dict) else m for m in moments)]
+                else:
+                    rows = [rows]
             if not isinstance(rows, list):
                 raise InboxError('需要消息数组')
         seen = set()
         for row in rows:
             if not isinstance(row, dict) or None in row:
                 raise InboxError('消息格式错误')
+            if row.get('record_type') == 'moment' or 'sns_uid' in row or 'moment_id' in row:
+                yield json.dumps(row, ensure_ascii=False) + '\n'
+                continue
             key = (str(row.get('contact_id') or row.get('wxid') or '').strip(),
                    str(row.get('message_id') or row.get('msg_uid') or '').strip())
             path = row.get('voice_path') or row.get('voice_wav_path') or row.get('voice_silk_path')
@@ -209,7 +219,7 @@ def _import_file(conn, home, inbox, path):
 
             result = crm_workflow.import_records(conn, export, refresh)
         rollback.pop_all()
-    return result['inserted'], result['skipped'], voices
+    return result['inserted'], result['skipped'], voices, result.get('moments_inserted', 0)
 
 
 def _error(exc):
@@ -245,14 +255,14 @@ def _scan(conn, home, root, result):
             result['files_skipped'] += 1
         else:
             result['files_imported'] += 1
-            for field, count in zip(('messages_inserted', 'messages_skipped', 'voices_imported'), counts):
+            for field, count in zip(('messages_inserted', 'messages_skipped', 'voices_imported', 'moments_imported'), counts):
                 result[field] += count
 
 
 def sync_inbox(db=None, inbox=None, days=None):
     """days 仅兼容旧调用；文件内容而非时间或文件名决定是否已交接。"""
     result = dict(success=False, coverage='partial', files_seen=0, files_imported=0, files_skipped=0,
-                  files_failed=0, messages_inserted=0, messages_skipped=0, voices_imported=0, errors=[])
+                  files_failed=0, messages_inserted=0, messages_skipped=0, voices_imported=0, moments_imported=0, errors=[])
     try:
         db_path = crm_db.resolve_db_path(db)
         root = Path(inbox).expanduser().absolute() if inbox is not None else db_path.parent / 'inbox'

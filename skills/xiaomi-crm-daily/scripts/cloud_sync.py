@@ -142,8 +142,9 @@ def _public_text(text: str, row: dict, cfg: dict) -> str:
 def _export_row(row: dict, cfg: dict, notion: bool) -> dict:
     data = dict(row)
     if cfg.get("cloud_include_persona") != "1":
-        for key in ("profile_notes", "persona_tags", "occupation_family", "hobbies_interests",
-                    "comm_habits", "decision_style", "persona_summary", "moments_insights"):
+        for key in ("profile_notes", "persona_tags", "occupation_family", "social_relations",
+                    "hobbies_interests", "moments_profile", "comm_habits", "decision_style",
+                    "persona_summary", "moments_insights"):
             data.pop(key, None)
     # 判断依据可能直接引用聊天/朋友圈。
     if not notion or cfg.get("cloud_include_raw") != "1":
@@ -319,13 +320,14 @@ def _customer_body(conn, cfg, row, data):
     """单个段落；画像已由 _export_row 过滤，原文只在独立授权后查询。"""
     lines = []
     for field, label in (("profile_notes", "画像纪要"), ("persona_tags", "画像标签"),
-                         ("occupation_family", "职业与家庭"), ("hobbies_interests", "兴趣与生活喜好"),
+                         ("occupation_family", "职业与家庭"), ("social_relations", "人际与社交圈"),
+                         ("hobbies_interests", "兴趣与生活喜好"), ("moments_profile", "朋友圈画像"),
                          ("comm_habits", "作息与沟通习惯"), ("decision_style", "性格与决策风格"),
                          ("persona_summary", "相处与攻单心法"), ("moments_insights", "朋友圈线索")):
         if data.get(field):
             lines.append(f"{label}：{data[field][:1900]}")
     if cfg.get("cloud_include_raw") == "1":
-        for table, fields, limit, title in (("moments", "", 5, "🌟 近期朋友圈"),
+        for table, fields, limit, title in (("moments", "comments_json,", 5, "🌟 近期朋友圈"),
                                              ("messages", "direction,", 12, "💬 最近微信沟通")):
             items = conn.execute(f"SELECT time_text, {fields} content FROM {table} "
                                  "WHERE wxid = ? AND is_demo = 0 ORDER BY create_time DESC, id DESC LIMIT ?",
@@ -340,6 +342,15 @@ def _customer_body(conn, cfg, row, data):
                 stamp = _public_text(item['time_text'], row, cfg)[:16]
                 content = _public_text(item['content'], row, cfg)[:1900] or "[图片/媒体]"
                 lines.append(f"[{stamp}] {prefix}{content}")
+                if table == "moments":
+                    inter = crm_db.parse_moment_interactions(item["comments_json"])
+                    if inter["likes"]:
+                        likes_txt = _public_text("、".join(inter["likes"][:12]), row, cfg)[:300]
+                        lines.append(f"  ♥ 点赞：{likes_txt}")
+                    for cm in inter["comments"][:6]:
+                        who = _public_text(cm["author"], row, cfg)[:40]
+                        msg = _public_text(cm["text"], row, cfg)[:300]
+                        lines.append(f"  💬 {who}：{msg}")
     text = "\n".join(lines).replace("\r\n", "\n").replace("\r", "\n").strip()
     if cfg.get('cloud_include_wxid') != '1':
         # 引用消息里还可能出现其他联系人的微信内部 ID。
@@ -595,7 +606,9 @@ def _init_notion(conn):
             ]}},
             "画像纪要": {"rich_text": {}},
             "画像标签": {"multi_select": {}},
+            "人际与社交圈": {"rich_text": {}},
             "兴趣与喜好": {"rich_text": {}},
+            "朋友圈画像": {"rich_text": {}},
             "沟通习惯与偏好": {"rich_text": {}},
             "朋友圈线索": {"rich_text": {}},
             "wxid": {"rich_text": {}},
@@ -678,7 +691,9 @@ def _customer_to_notion_props(c: dict[str, Any]) -> dict[str, Any]:
         props.update({
             "画像纪要": {"rich_text": _rt(c["profile_notes"])},
             "画像标签": {"multi_select": _multi_sel(c.get("persona_tags", ""))},
+            "人际与社交圈": {"rich_text": _rt(c.get("social_relations", ""))},
             "兴趣与喜好": {"rich_text": _rt(c.get("hobbies_interests", ""))},
+            "朋友圈画像": {"rich_text": _rt(c.get("moments_profile", ""))},
             "沟通习惯与偏好": {"rich_text": _rt(c.get("comm_habits", ""))},
             "朋友圈线索": {"rich_text": _rt(c.get("moments_insights", ""))},
         })
@@ -799,7 +814,8 @@ def _sync_notion(conn, force_all):
             # 仅显式授权时兼容旧版资料库。
             res = _http_json("PATCH", f"https://api.notion.com/v1/databases/{cust_db_id}", headers, {
                 "properties": {"画像纪要": {"rich_text": {}}, "画像标签": {"multi_select": {}},
-                               "兴趣与喜好": {"rich_text": {}}, "沟通习惯与偏好": {"rich_text": {}},
+                               "人际与社交圈": {"rich_text": {}}, "兴趣与喜好": {"rich_text": {}},
+                               "朋友圈画像": {"rich_text": {}}, "沟通习惯与偏好": {"rich_text": {}},
                                "朋友圈线索": {"rich_text": {}}},
             })
             _required_id(res.get("id"), cust_db_id)
@@ -946,7 +962,9 @@ def _init_feishu(conn):
                 {"field_name": "AI 置信度", "type": 3},
                 {"field_name": "画像纪要", "type": 1},
                 {"field_name": "画像标签", "type": 4},
+                {"field_name": "人际与社交圈", "type": 1},
                 {"field_name": "兴趣与喜好", "type": 1},
+                {"field_name": "朋友圈画像", "type": 1},
                 {"field_name": "沟通习惯与偏好", "type": 1},
                 {"field_name": "朋友圈线索", "type": 1},
                 {"field_name": "wxid", "type": 1},
@@ -1024,8 +1042,12 @@ def _customer_to_feishu_fields(c: dict[str, Any]) -> dict[str, Any]:
     }
     if "profile_notes" in c:
         fields.update({
-            "画像纪要": c["profile_notes"], "兴趣与喜好": c.get("hobbies_interests", ""),
-            "沟通习惯与偏好": c.get("comm_habits", ""), "朋友圈线索": c.get("moments_insights", ""),
+            "画像纪要": c["profile_notes"],
+            "人际与社交圈": c.get("social_relations", ""),
+            "兴趣与喜好": c.get("hobbies_interests", ""),
+            "朋友圈画像": c.get("moments_profile", ""),
+            "沟通习惯与偏好": c.get("comm_habits", ""),
+            "朋友圈线索": c.get("moments_insights", ""),
         })
     for col, key in [
         ("意向车型", "intent_model"),
