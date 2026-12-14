@@ -10,7 +10,8 @@
   <a href="docs/preview/customers.png">📊 查看客户档案库截图</a> ·
   <a href="docs/preview/mobile.png">📱 查看分屏/窄屏模式截图</a> ·
   <a href="AGENTS.md">🤖 智能体全自动部署手册</a> ·
-  <a href="skills/xiaomi-crm-daily/SKILL.md">⚙️ 每日工作流规范</a> ·
+  <a href="skills/xiaomi-crm-daily/SKILL.md">⚙️ 本地每日工作流</a> ·
+  <a href="skills/muse-cloud-followup/SKILL.md">📱 Muse 云端盯盘技能</a> ·
   <a href="skills/xiaomi-crm-daily/references/schema.md">📋 完整字段字典</a>
 </p>
 
@@ -61,6 +62,8 @@
    ```
 3. **启动本地工作台**：
    双击 **`start_dashboard.cmd`**（默认打开 `http://127.0.0.1:8799`），点击右上角 **「同步微信」** 即可拉取最新对话（若只想预览模拟效果，可双击 **`start_demo.cmd`**）。
+4. **（可选）配合 Muse AI 开启云端错峰提醒**：
+   将 **[skills/muse-cloud-followup/SKILL.md](skills/muse-cloud-followup/SKILL.md)** 导入连接了 Notion / 飞书的 Muse AI，按其中内置的 `09:00`（早间作战单）与 `19:30`（晚间黄金档补漏）模板创建两条定时任务，与本地 `08:30` 采集错峰半小时无缝衔接。
 
 ## 📄 开源许可
 

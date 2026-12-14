@@ -31,6 +31,7 @@ HOME = pathlib.Path.home()
 TARGETS = {
     "workbuddy": {"skills": HOME / ".workbuddy" / "skills", "agents": HOME / ".workbuddy" / "agents"},
     "codebuddy": {"skills": HOME / ".codebuddy" / "skills", "agents": HOME / ".codebuddy" / "agents"},
+    "muse": {"skills": HOME / ".muse" / "skills", "agents": None},
     "claude": {"skills": HOME / ".claude" / "skills", "agents": HOME / ".claude" / "agents"},
     "agents": {"skills": HOME / ".agents" / "skills", "agents": HOME / ".agents" / "agents"},
     "antigravity": {"skills": HOME / ".gemini" / "config" / "skills", "agents": None},
@@ -39,13 +40,17 @@ TARGETS = {
 
 def install_to(name: str) -> None:
     spec = TARGETS[name]
-    dst_skill = spec["skills"] / "xiaomi-crm-daily"
-    dst_skill.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(SKILL_SRC, dst_skill, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
-    # 同步把子代理提示词也放进 skill/references/ 下，确保不原生支持 agents/ 目录的平台也能直接读取
-    for md in AGENTS_SRC.glob("*.md"):
-        shutil.copy2(md, dst_skill / "references" / md.name)
-    print(f"  ✓ [{name}] Skill 已安装 -> {dst_skill}")
+    spec["skills"].mkdir(parents=True, exist_ok=True)
+    for skill_dir in sorted((REPO_ROOT / "skills").iterdir()):
+        if not (skill_dir / "SKILL.md").is_file():
+            continue
+        dst_skill = spec["skills"] / skill_dir.name
+        shutil.copytree(skill_dir, dst_skill, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+        if skill_dir.name == "xiaomi-crm-daily":
+            (dst_skill / "references").mkdir(parents=True, exist_ok=True)
+            for md in AGENTS_SRC.glob("*.md"):
+                shutil.copy2(md, dst_skill / "references" / md.name)
+        print(f"  ✓ [{name}] Skill 已安装 -> {dst_skill}")
 
     if spec["agents"] is not None:
         spec["agents"].mkdir(parents=True, exist_ok=True)
